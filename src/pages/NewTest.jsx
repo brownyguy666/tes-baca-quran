@@ -8,11 +8,12 @@ import QuranViewer from '../components/QuranViewer'
 import {
   ClipboardList, ChevronDown, ChevronUp, Save, Loader2,
   Info, AlertCircle, CheckCircle, User, Check, GraduationCap,
-  Tv, ExternalLink, Sparkles, Tag, PlusCircle,
+  Tv, ExternalLink, Sparkles, Tag, PlusCircle, Zap, BookOpen,
+  RotateCcw, HelpCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
-import { TAJWID_CATEGORIES } from '../utils/tajwidChecklist'
+import { TAJWID_CATEGORIES, ALL_CHECKLIST_ITEMS, getSuggestionsForScore } from '../utils/tajwidChecklist'
 import AudioAssessmentRecorder from '../components/AudioAssessmentRecorder'
 
 // ── Step Progress Bar ─────────────────────────────────────
@@ -277,7 +278,10 @@ function ScoreSummary({ scores }) {
     'Mahir':           '#10b981',
     'Menengah':        '#f59e0b',
     'Dasar':           '#3b82f6',
-    'Pemula':          '#64748b',
+    'Dasar (Cukup)':   '#3b82f6',
+    'Pemula':          '#ef4444',
+    'Remidi':          '#ef4444',
+    'Remidi (Wajib Mengulang)': '#ef4444',
   }[level.label] || '#64748b'
 
   return (
@@ -387,6 +391,8 @@ export default function NewTest() {
   const selectedSurah = SURAHS.find((s) => String(s.no) === String(surahNo))
   const [selectedChips, setSelectedChips] = useState([])
   const [activeCategory, setActiveCategory] = useState('all')
+  const [expandedItemId, setExpandedItemId] = useState(null)
+  const [autoSyncChecklist, setAutoSyncChecklist] = useState(true)
 
   // Students filtered by selected class
   const filteredStudents = selectedKelas
@@ -435,18 +441,62 @@ export default function NewTest() {
     }))
   }, [surahNo, ayatDari, ayatSampai])
 
-  const handleChipToggle = (chipText) => {
-    let next
-    if (selectedChips.includes(chipText)) {
-      next = selectedChips.filter((c) => c !== chipText)
-    } else {
-      next = [...selectedChips, chipText]
+  // ── Sync Catatan from selected chips ──
+  const updateCatatanFromChips = (chips) => {
+    if (!chips || chips.length === 0) {
+      setExtras((p) => ({ ...p, catatan: '' }))
+      return
     }
-    setSelectedChips(next)
+    const grouped = {}
+    chips.forEach((chipText) => {
+      const meta = ALL_CHECKLIST_ITEMS.find((it) => it.text === chipText)
+      const catName = meta ? meta.categoryName : 'Catatan Khusus'
+      if (!grouped[catName]) grouped[catName] = []
+      grouped[catName].push(chipText)
+    })
+
+    const lines = Object.entries(grouped).map(
+      ([cat, items]) => `[${cat}]: ${items.join('; ')}`
+    )
     setExtras((p) => ({
       ...p,
-      catatan: next.join('; '),
+      catatan: lines.join('\n'),
     }))
+  }
+
+  // ── Sync checklist for specific criterion when slider moved ──
+  const syncChecklistForCriterion = (criterionKey, scoreVal) => {
+    const suggestions = getSuggestionsForScore(criterionKey, scoreVal)
+    const criterionItemTexts = new Set(
+      ALL_CHECKLIST_ITEMS.filter((it) => it.criterion === criterionKey).map((it) => it.text)
+    )
+
+    setSelectedChips((prev) => {
+      const remaining = prev.filter((txt) => !criterionItemTexts.has(txt))
+      const next = [...remaining, ...suggestions]
+      updateCatatanFromChips(next)
+      return next
+    })
+  }
+
+  const handleChipToggle = (chipText) => {
+    setSelectedChips((prev) => {
+      const next = prev.includes(chipText)
+        ? prev.filter((c) => c !== chipText)
+        : [...prev, chipText]
+      updateCatatanFromChips(next)
+      return next
+    })
+  }
+
+  const handleApplyAllCurrentSuggestions = () => {
+    const mSug = getSuggestionsForScore('makhraj', scores.skor_makhraj)
+    const tSug = getSuggestionsForScore('tajwid', scores.skor_tajwid)
+    const kSug = getSuggestionsForScore('kelancaran', scores.skor_kelancaran)
+    const allSug = [...mSug, ...tSug, ...kSug]
+    setSelectedChips(allSug)
+    updateCatatanFromChips(allSug)
+    toast.success(`Checklist disinkronkan (${allSug.length} item aktif)`)
   }
 
   const handleSurahChange = (e) => {
@@ -486,6 +536,10 @@ export default function NewTest() {
     }
     const clamped = Math.max(0, Math.min(100, parseFloat(value) || 0))
     setScores((prev) => ({ ...prev, [`skor_${key}`]: String(clamped) }))
+
+    if (autoSyncChecklist) {
+      syncChecklistForCriterion(key, clamped)
+    }
   }
 
   const summary = useMemo(() => {
@@ -843,141 +897,6 @@ export default function NewTest() {
             </div>
           )}
 
-          {/* ── Evaluasi Cepat Tajwid & Makhraj Berkelompok ── */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <label className="label mb-0 flex items-center gap-1.5" htmlFor="catatan-guru">
-                <Tag className="w-3.5 h-3.5 text-amber-400" />
-                Checklist Evaluasi Tajwid, Makhraj &amp; Kelancaran
-                {selectedChips.length > 0 && (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold ml-1">
-                    {selectedChips.length} dipilih
-                  </span>
-                )}
-              </label>
-              {selectedChips.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedChips([])
-                    setExtras((p) => ({ ...p, catatan: '' }))
-                  }}
-                  className="text-[11px] font-semibold text-rose-400 hover:text-rose-300 underline self-end sm:self-auto"
-                >
-                  Bersihkan Checklist
-                </button>
-              )}
-            </div>
-
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setActiveCategory('all')}
-                className="text-xs px-3 py-1 rounded-xl font-semibold flex-shrink-0 transition-colors"
-                style={{
-                  background: activeCategory === 'all' ? 'rgba(212,175,55,0.25)' : 'rgba(30,41,59,0.6)',
-                  border: `1px solid ${activeCategory === 'all' ? 'rgba(212,175,55,0.5)' : 'rgba(255,255,255,0.08)'}`,
-                  color: activeCategory === 'all' ? '#fef3c7' : '#94a3b8',
-                }}
-              >
-                Semua Kategori
-              </button>
-              {TAJWID_CATEGORIES.map((cat) => {
-                const countInCat = cat.items.filter((it) => selectedChips.includes(it.text)).length
-                const isCatActive = activeCategory === cat.id
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setActiveCategory(cat.id)}
-                    className="text-xs px-3 py-1 rounded-xl font-semibold flex-shrink-0 flex items-center gap-1.5 transition-colors"
-                    style={{
-                      background: isCatActive ? 'rgba(99,102,241,0.25)' : 'rgba(30,41,59,0.6)',
-                      border: `1px solid ${isCatActive ? 'rgba(99,102,241,0.5)' : 'rgba(255,255,255,0.08)'}`,
-                      color: isCatActive ? '#c7d2fe' : '#94a3b8',
-                    }}
-                  >
-                    <span>{cat.icon}</span>
-                    <span>{cat.name.split(' ')[0]}</span>
-                    {countInCat > 0 && (
-                      <span className="w-4 h-4 rounded-full bg-emerald-500/30 text-emerald-300 text-[10px] flex items-center justify-center font-bold">
-                        {countInCat}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Chips by category */}
-            <div className="space-y-3 pt-1">
-              {TAJWID_CATEGORIES
-                .filter((cat) => activeCategory === 'all' || activeCategory === cat.id)
-                .map((cat) => (
-                  <div
-                    key={cat.id}
-                    className="p-3 rounded-2xl space-y-2"
-                    style={{
-                      background: 'rgba(15,23,42,0.5)',
-                      border: '1px solid rgba(255,255,255,0.05)',
-                    }}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
-                      <span>{cat.icon}</span>
-                      <span style={{ color: '#cbd5e1' }}>{cat.name}</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {cat.items.map((item) => {
-                        const isActive = selectedChips.includes(item.text)
-                        const isPositive = item.type === 'positive'
-                        return (
-                          <button
-                            key={item.text}
-                            type="button"
-                            onClick={() => handleChipToggle(item.text)}
-                            className="text-xs px-3 py-1.5 rounded-xl font-medium text-left transition-all duration-200"
-                            style={{
-                              background: isActive
-                                ? isPositive
-                                  ? 'rgba(16,185,129,0.25)'
-                                  : 'rgba(245,158,11,0.25)'
-                                : 'rgba(30,41,59,0.7)',
-                              border: `1px solid ${
-                                isActive
-                                  ? isPositive
-                                    ? 'rgba(16,185,129,0.6)'
-                                    : 'rgba(245,158,11,0.6)'
-                                  : 'rgba(255,255,255,0.07)'
-                              }`,
-                              color: isActive
-                                ? isPositive
-                                  ? '#6ee7b7'
-                                  : '#fcd34d'
-                                : '#94a3b8',
-                              boxShadow: isActive ? '0 2px 8px rgba(0,0,0,0.3)' : 'none',
-                            }}
-                          >
-                            {item.text}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="label" htmlFor="catatan-guru">Catatan Lengkap Guru (opsional)</label>
-            <textarea
-              id="catatan-guru" rows={2}
-              className="input-field resize-none"
-              placeholder="Catatan tambahan mengenai bacaan murid (bisa diedit manual atau klik checklist di atas)…"
-              value={extras.catatan}
-              onChange={(e) => setExtras((p) => ({ ...p, catatan: e.target.value }))}
-            />
-          </div>
         </div>
 
         {/* Step 3 — Penilaian */}
@@ -1011,12 +930,20 @@ export default function NewTest() {
                 skor_tajwid: tajwid,
                 skor_kelancaran: kelancaran,
               }))
+              if (autoSyncChecklist) {
+                const mSug = getSuggestionsForScore('makhraj', makhraj)
+                const tSug = getSuggestionsForScore('tajwid', tajwid)
+                const kSug = getSuggestionsForScore('kelancaran', kelancaran)
+                const allSug = [...mSug, ...tSug, ...kSug]
+                setSelectedChips(allSug)
+                updateCatatanFromChips(allSug)
+              }
               if (catatan) {
                 setExtras((prev) => ({
                   ...prev,
                   catatan: prev.catatan
-                    ? `${prev.catatan}\n\n[Evaluasi AI]: ${catatan}`
-                    : `[Evaluasi AI]: ${catatan}`,
+                    ? `${prev.catatan}\n\n[Analisis AI Gemini]: ${catatan}`
+                    : `[Analisis AI Gemini]: ${catatan}`,
                 }))
               }
             }}
@@ -1067,6 +994,332 @@ export default function NewTest() {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+
+          {/* ── Checklist Evaluasi Tajwid, Makhraj & Kelancaran (Versi Super Detail) ── */}
+          <div className="card p-4 sm:p-6 animate-in space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/5 pb-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="section-title text-base sm:text-lg flex items-center gap-2">
+                    <Tag className="w-5 h-5 text-amber-400" />
+                    Checklist Evaluasi Tajwid, Makhraj &amp; Kelancaran
+                  </h3>
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+                    {selectedChips.length} butir aktif
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
+                  Format super detail: definisi, ciri pengamatan saat menyimak, titik keluar &amp; contoh uji per kaidah bacaan.
+                </p>
+              </div>
+
+              {/* Action Buttons & Toggle */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleApplyAllCurrentSuggestions}
+                  className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5 text-amber-300 hover:bg-amber-500/10 border-amber-500/30"
+                  title="Sinkronkan ulang checklist dengan nilai slider saat ini"
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Rekomendasi Skor</span>
+                </button>
+
+                {selectedChips.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedChips([])
+                      setExtras((p) => ({ ...p, catatan: '' }))
+                    }}
+                    className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5 text-rose-400 hover:bg-rose-500/10 border-rose-500/30"
+                    title="Kosongkan semua checklist"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Bersihkan</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Auto-sync Indicator & Toggle */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2.5 rounded-xl bg-slate-900/60 border border-white/5 text-xs">
+              <label className="flex items-center gap-2 cursor-pointer select-none font-medium text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={autoSyncChecklist}
+                  onChange={(e) => setAutoSyncChecklist(e.target.checked)}
+                  className="rounded text-amber-500 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                />
+                <span className="flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Otomatis sinkronkan checklist saat slider digeser</span>
+                </span>
+              </label>
+              <span className="text-[11px] text-slate-400">
+                {autoSyncChecklist
+                  ? '💡 Aktif: Checklist otomatis terisi sesuai skor slider (60/70/80 dll). Anda bebas mencentang/menghapus kapan saja.'
+                  : '🔒 Manual: Checklist tidak otomatis berubah saat slider digeser.'}
+              </span>
+            </div>
+
+            {/* Category Filter Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className="text-xs px-3 py-1.5 rounded-xl font-semibold flex-shrink-0 transition-colors"
+                style={{
+                  background: activeCategory === 'all' ? 'rgba(212,175,55,0.25)' : 'rgba(30,41,59,0.6)',
+                  border: `1px solid ${activeCategory === 'all' ? 'rgba(212,175,55,0.5)' : 'rgba(255,255,255,0.08)'}`,
+                  color: activeCategory === 'all' ? '#fef3c7' : '#94a3b8',
+                }}
+              >
+                Semua Kategori ({ALL_CHECKLIST_ITEMS.length})
+              </button>
+              {TAJWID_CATEGORIES.map((cat) => {
+                const countInCat = cat.items.filter((it) => selectedChips.includes(it.text)).length
+                const isCatActive = activeCategory === cat.id
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategory(cat.id)}
+                    className="text-xs px-3 py-1.5 rounded-xl font-semibold flex-shrink-0 flex items-center gap-1.5 transition-colors"
+                    style={{
+                      background: isCatActive ? 'rgba(99,102,241,0.25)' : 'rgba(30,41,59,0.6)',
+                      border: `1px solid ${isCatActive ? 'rgba(99,102,241,0.5)' : 'rgba(255,255,255,0.08)'}`,
+                      color: isCatActive ? '#c7d2fe' : '#94a3b8',
+                    }}
+                  >
+                    <span>{cat.icon}</span>
+                    <span>{cat.name}</span>
+                    {countInCat > 0 && (
+                      <span className="w-4 h-4 rounded-full bg-emerald-500/30 text-emerald-300 text-[10px] flex items-center justify-center font-bold">
+                        {countInCat}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Checklist Items Display */}
+            <div className="space-y-4 pt-1">
+              {TAJWID_CATEGORIES
+                .filter((cat) => activeCategory === 'all' || activeCategory === cat.id)
+                .map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="p-3.5 sm:p-4 rounded-2xl space-y-3"
+                    style={{
+                      background: 'rgba(15,23,42,0.65)',
+                      border: '1px solid rgba(255,255,255,0.06)',
+                    }}
+                  >
+                    {/* Category Title Banner */}
+                    <div className="flex items-center justify-between pb-1 border-b border-white/5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{cat.icon}</span>
+                        <h4 className="font-bold text-sm text-slate-200">{cat.name}</h4>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        {cat.items.filter((it) => selectedChips.includes(it.text)).length} dari {cat.items.length} dipilih
+                      </span>
+                    </div>
+
+                    {/* Cards Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {cat.items.map((item) => {
+                        const isChecked = selectedChips.includes(item.text)
+                        const isExpanded = expandedItemId === item.id
+                        const isPositive = item.type === 'positive'
+
+                        return (
+                          <div
+                            key={item.id}
+                            className="rounded-xl transition-all duration-200 overflow-hidden"
+                            style={{
+                              background: isChecked
+                                ? isPositive
+                                  ? 'rgba(16,185,129,0.14)'
+                                  : 'rgba(212,175,55,0.12)'
+                                : 'rgba(30,41,59,0.5)',
+                              border: `1.5px solid ${
+                                isChecked
+                                  ? isPositive
+                                    ? 'rgba(16,185,129,0.55)'
+                                    : 'rgba(212,175,55,0.55)'
+                                  : 'rgba(255,255,255,0.06)'
+                              }`,
+                            }}
+                          >
+                            {/* Main Card Header (Clickable for toggle) */}
+                            <div
+                              className="p-3 flex items-start gap-3 cursor-pointer select-none"
+                              onClick={() => handleChipToggle(item.text)}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {}} // handled by parent div onClick
+                                className="mt-0.5 rounded text-amber-500 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p
+                                  className={`text-xs font-semibold leading-snug ${
+                                    isChecked
+                                      ? isPositive
+                                        ? 'text-emerald-300 font-bold'
+                                        : 'text-amber-200 font-bold'
+                                      : 'text-slate-300'
+                                  }`}
+                                >
+                                  {item.text}
+                                </p>
+                                {item.definisi && (
+                                  <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">
+                                    {item.definisi}
+                                  </p>
+                                )}
+                              </div>
+
+                              {/* Expand/Collapse Detail Trigger */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setExpandedItemId(isExpanded ? null : item.id)
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-white/10 transition-colors flex-shrink-0"
+                                title="Lihat definisi, ciri yang diamati & contoh uji"
+                              >
+                                {isExpanded ? (
+                                  <ChevronUp className="w-4 h-4 text-amber-400" />
+                                ) : (
+                                  <Info className="w-4 h-4" />
+                                )}
+                              </button>
+                            </div>
+
+                            {/* Detailed Guide Accordion (Definisi, Ciri, Contoh) */}
+                            {isExpanded && (
+                              <div
+                                className="px-3.5 pb-3.5 pt-2 text-xs space-y-2.5 border-t animate-in"
+                                style={{
+                                  borderColor: 'rgba(255,255,255,0.08)',
+                                  background: 'rgba(11,15,25,0.7)',
+                                }}
+                              >
+                                {/* Definisi */}
+                                {item.definisi && (
+                                  <div>
+                                    <span className="font-bold text-slate-300 text-[11px] uppercase tracking-wider block mb-0.5">
+                                      📖 Definisi:
+                                    </span>
+                                    <p className="text-slate-300 text-[11.5px] leading-relaxed">
+                                      {item.definisi}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {/* Titik Keluar (jika ada) */}
+                                {item.titikKeluar && (
+                                  <div>
+                                    <span className="font-bold text-amber-300 text-[11px] uppercase tracking-wider block mb-0.5">
+                                      🎯 Titik Keluar yang Benar:
+                                    </span>
+                                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                                      {item.titikKeluar}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {/* Ciri yang Diamati */}
+                                {item.ciri && item.ciri.length > 0 && (
+                                  <div>
+                                    <span className="font-bold text-slate-300 text-[11px] uppercase tracking-wider block mb-1">
+                                      👁️ Ciri yang Diamati Penguji:
+                                    </span>
+                                    <ul className="list-disc list-inside space-y-1 text-slate-300 text-[11px] pl-1">
+                                      {item.ciri.map((c, ci) => (
+                                        <li key={ci} className="leading-relaxed">
+                                          {c}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+
+                                {/* Contoh Uji */}
+                                {item.contoh && (
+                                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 space-y-1">
+                                    <span className="font-bold text-amber-300 text-[11px] uppercase tracking-wider block">
+                                      🔍 Contoh Uji:
+                                    </span>
+                                    <p className="text-amber-200 text-sm md:text-base font-arabic leading-loose">
+                                      {item.contoh}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {/* Catatan khusus */}
+                                {item.catatan && (
+                                  <p className="text-[11px] text-slate-400 italic">
+                                    ℹ️ {item.catatan}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+            </div>
+
+            {/* ── Catatan Lengkap Guru ── */}
+            <div className="pt-2 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="label mb-0 text-slate-200 font-bold" htmlFor="catatan-guru">
+                  Catatan Lengkap Penilaian Guru (Otomatis &amp; Dapat Diedit)
+                </label>
+                <span className="text-[11px] text-slate-400">
+                  Tersimpan di sertifikat &amp; rekap resmi
+                </span>
+              </div>
+              <textarea
+                id="catatan-guru"
+                rows={3}
+                className="input-field resize-none font-sans text-xs leading-relaxed"
+                placeholder="Catatan hasil evaluasi (terisi otomatis dari checklist di atas atau ketik catatan tambahan di sini)…"
+                value={extras.catatan}
+                onChange={(e) => setExtras((p) => ({ ...p, catatan: e.target.value }))}
+              />
+            </div>
+
+            {/* Bottom Submit Button for convenience */}
+            <div className="pt-2">
+              <button
+                type="submit"
+                className="btn-gold w-full py-3.5 text-base font-bold flex items-center justify-center gap-2"
+                disabled={saving || !summary || !selectedId}
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Menyimpan Penilaian…
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-5 h-5" />
+                    Simpan Hasil Tes &amp; Buka Sertifikat
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>
