@@ -7,7 +7,7 @@ import CertificateTemplate from '../components/CertificateTemplate'
 import {
   Download, ArrowLeft, Calendar, User, BookOpen,
   FileText, Loader2, CheckCircle, Star, Trash2,
-  AlertTriangle,
+  AlertTriangle, UserPlus, ChevronRight, Users, Check,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -47,9 +47,57 @@ export default function TestResult() {
   const [pdfLoading, setPdfLoading] = useState(false)
   const [deleting, setDeleting]     = useState(false)
 
+  // Untested students in the same class
+  const [untestedStudents, setUntestedStudents] = useState([])
+  const [loadingNext, setLoadingNext]           = useState(false)
+  const [selectedNextId, setSelectedNextId]     = useState('')
+
   useEffect(() => {
     fetchResult()
   }, [id])
+
+  useEffect(() => {
+    if (result?.murid?.kelas) {
+      fetchUntestedInClass(result.murid.kelas)
+    }
+  }, [result])
+
+  const fetchUntestedInClass = async (kelas) => {
+    setLoadingNext(true)
+    try {
+      // 1. Ambil semua murid di kelas yang sama
+      const { data: classStudents, error: err1 } = await supabase
+        .from('murid')
+        .select('id, nama, kelas, nisn')
+        .eq('kelas', kelas)
+        .order('nama', { ascending: true })
+
+      if (err1 || !classStudents) {
+        setLoadingNext(false)
+        return
+      }
+
+      // 2. Ambil murid_id di kelas ini yang sudah memiliki hasil tes
+      const studentIds = classStudents.map((s) => s.id)
+      const { data: testedData, error: err2 } = await supabase
+        .from('hasil_tes')
+        .select('murid_id')
+        .in('murid_id', studentIds)
+
+      const testedSet = new Set((testedData || []).map((t) => t.murid_id))
+
+      // 3. Filter murid yang belum tes sama sekali
+      const untested = classStudents.filter((s) => !testedSet.has(s.id))
+      setUntestedStudents(untested)
+      if (untested.length > 0) {
+        setSelectedNextId(untested[0].id)
+      }
+    } catch (err) {
+      console.error('Gagal memuat murid belum tes:', err)
+    } finally {
+      setLoadingNext(false)
+    }
+  }
 
   const fetchResult = async () => {
     setLoading(true)
@@ -188,6 +236,128 @@ export default function TestResult() {
         <p className="text-xs sm:text-sm text-emerald-300">
           Hasil tes telah tersimpan dan siap dicetak sebagai sertifikat resmi.
         </p>
+      </div>
+
+      {/* ── CARD LANJUT UJI SISWA BERIKUTNYA (Kelas yang Sama, Belum Tes) ── */}
+      <div
+        className="card p-4 sm:p-5 animate-in space-y-3"
+        style={{
+          background: 'linear-gradient(135deg, rgba(212,175,55,0.08), rgba(15,23,42,0.6))',
+          border: '1.5px solid rgba(212,175,55,0.3)',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.25)',
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 bg-amber-500/20 border border-amber-500/30 text-amber-300">
+              <UserPlus className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2 flex-wrap">
+                <span>Lanjut Uji Siswa Berikutnya</span>
+                {result.murid?.kelas && (
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-amber-500/20">
+                    Kelas {result.murid.kelas}
+                  </span>
+                )}
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {loadingNext
+                  ? 'Memeriksa daftar siswa belum tes…'
+                  : untestedStudents.length > 0
+                    ? `Ditemukan ${untestedStudents.length} siswa di kelas ini yang belum mengikuti tes sama sekali.`
+                    : `Semua siswa di Kelas ${result.murid?.kelas || ''} telah selesai diuji.`}
+              </p>
+            </div>
+          </div>
+
+          {!loadingNext && untestedStudents.length > 0 && (
+            <span className="self-start sm:self-auto px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              {untestedStudents.length} Belum Tes
+            </span>
+          )}
+        </div>
+
+        {loadingNext ? (
+          <div className="flex items-center gap-2 text-xs text-slate-400 py-2">
+            <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+            <span>Memeriksa murid di kelas yang sama…</span>
+          </div>
+        ) : untestedStudents.length > 0 ? (
+          <div className="space-y-3 pt-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="relative flex-1 min-w-0">
+                <select
+                  id="select-next-untested-student"
+                  className="input-field py-2.5 text-xs sm:text-sm font-medium w-full"
+                  value={selectedNextId}
+                  onChange={(e) => setSelectedNextId(e.target.value)}
+                >
+                  {untestedStudents.map((s, idx) => (
+                    <option key={s.id} value={s.id}>
+                      {idx + 1}. {s.nama} {s.nisn ? `(NISN: ${s.nisn})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                id="start-next-student-btn"
+                onClick={() => {
+                  if (selectedNextId) {
+                    navigate(`/test/new?murid=${selectedNextId}`)
+                  }
+                }}
+                className="btn-gold flex items-center justify-center gap-2 text-xs sm:text-sm py-2.5 px-5 shadow-lg whitespace-nowrap"
+              >
+                <span>Mulai Tes Siswa Ini</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Quick Pills (up to 6 students for 1-click launch) */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-1">
+              <span className="text-[11px] text-slate-400 mr-1 flex items-center gap-1">
+                <Users className="w-3 h-3 text-slate-400" />
+                Pilih Cepat:
+              </span>
+              {untestedStudents.slice(0, 6).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => navigate(`/test/new?murid=${s.id}`)}
+                  className="text-xs px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-amber-500/20 hover:text-amber-300 border border-slate-700 hover:border-amber-500/40 text-slate-300 transition-all flex items-center gap-1"
+                  title={`Klik untuk langsung menguji ${s.nama}`}
+                >
+                  <span>{s.nama}</span>
+                  <ChevronRight className="w-3 h-3 opacity-60" />
+                </button>
+              ))}
+              {untestedStudents.length > 6 && (
+                <span className="text-[11px] text-slate-400 italic">
+                  +{untestedStudents.length - 6} lainnya di dropdown
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-300">
+              <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+              <span>
+                Semua siswa di <strong>Kelas {result.murid?.kelas}</strong> telah selesai mengikuti tes!
+              </span>
+            </div>
+            <Link
+              to="/reports"
+              className="text-xs font-semibold text-emerald-400 hover:underline flex items-center gap-1"
+            >
+              <span>Lihat Rekap Kelas</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Main result card */}

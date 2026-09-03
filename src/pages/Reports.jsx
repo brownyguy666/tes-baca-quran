@@ -10,13 +10,30 @@ import {
 import toast from 'react-hot-toast'
 
 // ── Level config ──────────────────────────────────────────
-const LEVEL_META = [
-  { label: 'Mumtaz (Tartil)', emoji: '🌟', color: '#d4af37', bg: 'rgba(212,175,55,0.18)' },
-  { label: 'Mahir',           emoji: '✅', color: '#10b981', bg: 'rgba(16,185,129,0.18)' },
-  { label: 'Menengah',        emoji: '📈', color: '#f59e0b', bg: 'rgba(245,158,11,0.18)' },
-  { label: 'Dasar',           emoji: '📚', color: '#3b82f6', bg: 'rgba(59,130,246,0.18)' },
-  { label: 'Pemula',          emoji: '🌱', color: '#64748b', bg: 'rgba(100,116,139,0.18)' },
+export const LEVEL_META = [
+  { key: 'mumtaz',   label: 'Mumtaz (Tartil)',          emoji: '🌟', color: '#d4af37', bg: 'rgba(212,175,55,0.18)' },
+  { key: 'mahir',    label: 'Mahir',                    emoji: '✅', color: '#10b981', bg: 'rgba(16,185,129,0.18)' },
+  { key: 'menengah', label: 'Menengah',                 emoji: '📈', color: '#f59e0b', bg: 'rgba(245,158,11,0.18)' },
+  { key: 'dasar',    label: 'Dasar (Cukup)',            emoji: '📚', color: '#3b82f6', bg: 'rgba(59,130,246,0.18)' },
+  { key: 'remidi',   label: 'Remidi (Wajib Mengulang)', emoji: '⚠️', color: '#ef4444', bg: 'rgba(239,68,68,0.18)' },
 ]
+
+export function matchLevel(recordLevel, metaKey) {
+  if (!recordLevel) return false
+  const r = recordLevel.toLowerCase().trim()
+  const m = metaKey.toLowerCase().trim()
+  if (m === 'mumtaz') return r.includes('mumtaz')
+  if (m === 'mahir') return r.includes('mahir')
+  if (m === 'menengah') return r.includes('menengah')
+  if (m === 'dasar') return r.includes('dasar')
+  if (m === 'remidi') return r.includes('remidi') || r.includes('pemula')
+  return r.includes(m)
+}
+
+export function getLevelMeta(levelStr) {
+  if (!levelStr) return LEVEL_META[4]
+  return LEVEL_META.find((lm) => matchLevel(levelStr, lm.key)) || LEVEL_META[4]
+}
 
 // ── Bar Chart ─────────────────────────────────────────────
 function LevelChart({ dist, total }) {
@@ -172,7 +189,7 @@ export default function Reports() {
 
   // Level distribution
   const dist = LEVEL_META.reduce((acc, lv) => {
-    acc[lv.label] = data.filter((t) => t.level === lv.label).length
+    acc[lv.label] = data.filter((t) => matchLevel(t.level, lv.key)).length
     return acc
   }, {})
 
@@ -180,7 +197,17 @@ export default function Reports() {
     ? (data.reduce((s, t) => s + (t.skor_total || 0), 0) / data.length).toFixed(1)
     : '—'
 
-  const bestLevel = LEVEL_META.find((lv) => dist[lv.label] > 0) || LEVEL_META[4]
+  // Cari level dengan jumlah murid TERBANYAK secara akurat
+  let bestLevel = null
+  let maxCount = -1
+  LEVEL_META.forEach((lv) => {
+    const count = dist[lv.label] || 0
+    if (count > maxCount) {
+      maxCount = count
+      bestLevel = lv
+    }
+  })
+  const mostFrequentLevel = (data.length > 0 && maxCount > 0) ? bestLevel : null
 
   return (
     <div className="max-w-5xl w-full mx-auto space-y-6 min-w-0">
@@ -276,10 +303,10 @@ export default function Reports() {
                 Level Terbanyak
               </p>
               <p className="text-2xl font-black text-blue-300 truncate">
-                {bestLevel.emoji} {bestLevel.label.split(' ')[0]}
+                {mostFrequentLevel ? `${mostFrequentLevel.emoji} ${mostFrequentLevel.label.split(' ')[0]}` : '—'}
               </p>
               <p className="text-xs mt-1" style={{ color: '#475569' }}>
-                {dist[bestLevel.label] || 0} murid
+                {mostFrequentLevel ? `${dist[mostFrequentLevel.label] || 0} murid` : 'Belum ada data'}
               </p>
             </div>
           </div>
@@ -343,16 +370,21 @@ export default function Reports() {
                     </div>
 
                     <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-white/5">
-                      <span
-                        className="badge-level text-[10px]"
-                        style={{
-                          background: LEVEL_META.find((l) => l.label === t.level)?.bg || 'rgba(71,85,105,0.3)',
-                          color: LEVEL_META.find((l) => l.label === t.level)?.color || '#94a3b8',
-                          border: `1px solid ${LEVEL_META.find((l) => l.label === t.level)?.color || '#64748b'}40`,
-                        }}
-                      >
-                        {t.level}
-                      </span>
+                      {(() => {
+                        const lm = getLevelMeta(t.level)
+                        return (
+                          <span
+                            className="badge-level text-[10px]"
+                            style={{
+                              background: lm.bg,
+                              color: lm.color,
+                              border: `1px solid ${lm.color}40`,
+                            }}
+                          >
+                            {lm.emoji} {t.level}
+                          </span>
+                        )
+                      })()}
                       <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
                         <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">M:{t.skor_makhraj}</span>
                         <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">T:{t.skor_tajwid}</span>
@@ -413,16 +445,21 @@ export default function Reports() {
                             <span className="font-black text-amber-300">{t.skor_total}</span>
                           </td>
                           <td className="px-4 py-2.5">
-                            <span
-                              className="badge-level text-[10px]"
-                              style={{
-                                background: LEVEL_META.find((l)=>l.label===t.level)?.bg || 'rgba(71,85,105,0.3)',
-                                color: LEVEL_META.find((l)=>l.label===t.level)?.color || '#94a3b8',
-                                border: `1px solid ${LEVEL_META.find((l)=>l.label===t.level)?.color || '#64748b'}40`,
-                              }}
-                            >
-                              {t.level}
-                            </span>
+                            {(() => {
+                              const lm = getLevelMeta(t.level)
+                              return (
+                                <span
+                                  className="badge-level text-[10px]"
+                                  style={{
+                                    background: lm.bg,
+                                    color: lm.color,
+                                    border: `1px solid ${lm.color}40`,
+                                  }}
+                                >
+                                  {lm.emoji} {t.level}
+                                </span>
+                              )
+                            })()}
                           </td>
                         </tr>
                       ))}
