@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { CRITERIA, LEVELS } from '../utils/scoring'
+import { CRITERIA, LEVELS, getLevel } from '../utils/scoring'
 import { generateCertificatePDF } from '../utils/pdfGenerator'
 import CertificateTemplate from '../components/CertificateTemplate'
 import {
@@ -170,15 +170,23 @@ export default function TestResult() {
     )
   }
 
-  const level = LEVELS.find((l) => l.label === result.level) || LEVELS[LEVELS.length - 1]
+  const rawScore = Number(result.skor_total) || 0
+  const effLevelLabel = (rawScore >= 50 && (!result.level || result.level.toLowerCase().includes('remidi')))
+    ? getLevel(rawScore).label
+    : (result.level || getLevel(rawScore).label)
+
+  const level = LEVELS.find((l) => l.label === effLevelLabel) || getLevel(rawScore)
   const levelStyleMap = {
     'Mumtaz (Tartil)': { bg: 'linear-gradient(135deg, rgba(120,53,15,0.7), rgba(41,20,5,0.8))', border: '#d97706', glow: '#d97706' },
     'Mahir':           { bg: 'linear-gradient(135deg, rgba(20,83,45,0.7), rgba(5,46,22,0.8))',   border: '#16a34a', glow: '#16a34a' },
     'Menengah':        { bg: 'linear-gradient(135deg, rgba(120,53,15,0.6), rgba(67,26,7,0.7))',   border: '#ea580c', glow: '#ea580c' },
     'Dasar':           { bg: 'linear-gradient(135deg, rgba(30,58,138,0.6), rgba(15,23,42,0.8))',  border: '#3b82f6', glow: '#3b82f6' },
+    'Dasar (Cukup)':   { bg: 'linear-gradient(135deg, rgba(30,58,138,0.6), rgba(15,23,42,0.8))',  border: '#3b82f6', glow: '#3b82f6' },
     'Pemula':          { bg: 'linear-gradient(135deg, rgba(51,65,85,0.6), rgba(15,23,42,0.8))',   border: '#64748b', glow: '#64748b' },
+    'Remidi':          { bg: 'linear-gradient(135deg, rgba(127,29,29,0.7), rgba(69,10,10,0.8))',  border: '#ef4444', glow: '#ef4444' },
+    'Remidi (Wajib Mengulang)': { bg: 'linear-gradient(135deg, rgba(127,29,29,0.7), rgba(69,10,10,0.8))', border: '#ef4444', glow: '#ef4444' },
   }
-  const lStyle = levelStyleMap[result.level] || levelStyleMap['Pemula']
+  const lStyle = levelStyleMap[effLevelLabel] || (rawScore >= 50 ? levelStyleMap['Dasar (Cukup)'] : levelStyleMap['Remidi (Wajib Mengulang)'])
 
   const scores = [
     { key: 'makhraj',    label: 'Makhraj',   score: result.skor_makhraj,    weight: 0.35 },

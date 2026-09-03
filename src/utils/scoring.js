@@ -59,11 +59,11 @@ export const CRITERIA = [
  * Score < 50 requires remedial (Wajib Remidi / Mengulang)
  */
 export const LEVELS = [
-  { min: 91,  max: 100, label: 'Mumtaz (Tartil)',          color: 'level-mumtaz',   emoji: '🌟', colorHex: '#d97706', passed: true,  desc: 'Istimewa & Sangat Fasih' },
-  { min: 76,  max: 90,  label: 'Mahir',                    color: 'level-mahir',    emoji: '✅', colorHex: '#16a34a', passed: true,  desc: 'Lancar & Memenuhi Tajwid' },
-  { min: 61,  max: 75,  label: 'Menengah',                  color: 'level-menengah', emoji: '📈', colorHex: '#ea580c', passed: true,  desc: 'Cukup Baik & Perlu Latihan' },
-  { min: 50,  max: 60,  label: 'Dasar (Cukup)',            color: 'level-dasar',    emoji: '📚', colorHex: '#3b82f6', passed: true,  desc: 'Batas Minimum Kelulusan' },
-  { min: 0,   max: 49,  label: 'Remidi (Wajib Mengulang)', color: 'level-pemula',   emoji: '⚠️', colorHex: '#dc2626', passed: false, desc: 'Wajib Bimbingan & Remidi' },
+  { min: 91, max: 100, rangeText: '91–100', label: 'Mumtaz (Tartil)',          color: 'level-mumtaz',   emoji: '🌟', colorHex: '#d97706', passed: true,  desc: 'Istimewa & Sangat Fasih' },
+  { min: 76, max: 90,  rangeText: '76–90',  label: 'Mahir',                    color: 'level-mahir',    emoji: '✅', colorHex: '#16a34a', passed: true,  desc: 'Lancar & Memenuhi Tajwid' },
+  { min: 61, max: 75,  rangeText: '61–75',  label: 'Menengah',                 color: 'level-menengah', emoji: '📈', colorHex: '#ea580c', passed: true,  desc: 'Cukup Baik & Perlu Latihan' },
+  { min: 50, max: 60,  rangeText: '50–60',  label: 'Dasar (Cukup)',            color: 'level-dasar',    emoji: '📚', colorHex: '#3b82f6', passed: true,  desc: 'Batas Minimum Kelulusan' },
+  { min: 0,  max: 49,  rangeText: '< 50',   label: 'Remidi (Wajib Mengulang)', color: 'level-pemula',   emoji: '⚠️', colorHex: '#dc2626', passed: false, desc: 'Wajib Bimbingan & Remidi' },
 ]
 
 /**
@@ -81,11 +81,32 @@ export function calculateTotalScore(scores) {
 
 /**
  * Determine level from total score.
- * @param {number} totalScore
+ * Menggunakan batas kontinu tanpa jeda desimal:
+ * >= 91: Mumtaz (Tartil)
+ * >= 76: Mahir
+ * >= 61: Menengah
+ * >= 50: Dasar (Cukup)
+ * < 50:  Remidi (Wajib Mengulang)
+ * 
+ * @param {number|string} totalScore
  * @returns {typeof LEVELS[0]}
  */
 export function getLevel(totalScore) {
-  return LEVELS.find((l) => totalScore >= l.min && totalScore <= l.max) ?? LEVELS[LEVELS.length - 1]
+  const score = typeof totalScore === 'number' ? totalScore : (parseFloat(totalScore) || 0)
+
+  if (score >= 91) {
+    return LEVELS.find((l) => l.label.toLowerCase().includes('mumtaz')) || LEVELS[0]
+  }
+  if (score >= 76) {
+    return LEVELS.find((l) => l.label.toLowerCase().includes('mahir')) || LEVELS[1]
+  }
+  if (score >= 61) {
+    return LEVELS.find((l) => l.label.toLowerCase().includes('menengah')) || LEVELS[2]
+  }
+  if (score >= 50) {
+    return LEVELS.find((l) => l.label.toLowerCase().includes('dasar')) || LEVELS[3]
+  }
+  return LEVELS.find((l) => l.label.toLowerCase().includes('remidi')) || LEVELS[4]
 }
 
 /**

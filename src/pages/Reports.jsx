@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
-import { LEVELS } from '../utils/scoring'
+import { LEVELS, getLevel } from '../utils/scoring'
 import * as XLSX from 'xlsx'
 import {
   BarChart3, Filter, Download, FileSpreadsheet, FileText,
@@ -18,9 +18,20 @@ export const LEVEL_META = [
   { key: 'remidi',   label: 'Remidi (Wajib Mengulang)', emoji: '⚠️', color: '#ef4444', bg: 'rgba(239,68,68,0.18)' },
 ]
 
-export function matchLevel(recordLevel, metaKey) {
-  if (!recordLevel) return false
-  const r = recordLevel.toLowerCase().trim()
+export function matchLevel(recordLevel, metaKey, skorTotal) {
+  const score = typeof skorTotal === 'number' ? skorTotal : (parseFloat(skorTotal) || 0)
+  // Nilai >= 50 TIDAK PERNAH masuk kategori Remidi
+  if (metaKey === 'remidi' && score >= 50) return false
+
+  let effectiveLevel = recordLevel
+  if (score >= 50 && (!recordLevel || recordLevel.toLowerCase().includes('remidi'))) {
+    effectiveLevel = getLevel(score).label
+  } else if (!effectiveLevel && score > 0) {
+    effectiveLevel = getLevel(score).label
+  }
+
+  if (!effectiveLevel) return false
+  const r = effectiveLevel.toLowerCase().trim()
   const m = metaKey.toLowerCase().trim()
   if (m === 'mumtaz') return r.includes('mumtaz')
   if (m === 'mahir') return r.includes('mahir')
@@ -30,9 +41,20 @@ export function matchLevel(recordLevel, metaKey) {
   return r.includes(m)
 }
 
-export function getLevelMeta(levelStr) {
-  if (!levelStr) return LEVEL_META[4]
-  return LEVEL_META.find((lm) => matchLevel(levelStr, lm.key)) || LEVEL_META[4]
+export function getLevelMeta(levelStr, skorTotal) {
+  const score = typeof skorTotal === 'number' ? skorTotal : (parseFloat(skorTotal) || 0)
+  if (score >= 50 && (!levelStr || levelStr.toLowerCase().includes('remidi'))) {
+    const canon = getLevel(score).label
+    return LEVEL_META.find((lm) => matchLevel(canon, lm.key, score)) || LEVEL_META[3]
+  }
+  if (!levelStr) {
+    if (score > 0) {
+      const canon = getLevel(score).label
+      return LEVEL_META.find((lm) => matchLevel(canon, lm.key, score)) || LEVEL_META[4]
+    }
+    return LEVEL_META[4]
+  }
+  return LEVEL_META.find((lm) => matchLevel(levelStr, lm.key, score)) || LEVEL_META[4]
 }
 
 // ── Bar Chart ─────────────────────────────────────────────
@@ -111,22 +133,27 @@ function exportExcel(rows, kelas) {
         'Guru Penguji',
         'Catatan / Evaluasi',
       ],
-      ...rows.map((t, i) => [
-        i + 1,
-        t.murid?.nisn || '-',
-        t.murid?.nama || '',
-        t.murid?.kelas || '',
-        t.tanggal_tes || '',
-        t.ayat_dibaca || '',
-        Number(t.skor_makhraj) || 0,
-        Number(t.skor_tajwid) || 0,
-        Number(t.skor_kelancaran) || 0,
-        Number(t.skor_total) || 0,
-        t.level || '',
-        (Number(t.skor_total) || 0) >= 50 ? 'TUNTAS' : 'REMIDI',
-        t.guru_penguji || '',
-        t.catatan || '',
-      ]),
+      ...rows.map((t, i) => {
+        const effLevel = (Number(t.skor_total) >= 50 && (!t.level || t.level.toLowerCase().includes('remidi')))
+          ? getLevel(t.skor_total).label
+          : (t.level || getLevel(t.skor_total).label)
+        return [
+          i + 1,
+          t.murid?.nisn || '-',
+          t.murid?.nama || '',
+          t.murid?.kelas || '',
+          t.tanggal_tes || '',
+          t.ayat_dibaca || '',
+          Number(t.skor_makhraj) || 0,
+          Number(t.skor_tajwid) || 0,
+          Number(t.skor_kelancaran) || 0,
+          Number(t.skor_total) || 0,
+          effLevel,
+          (Number(t.skor_total) || 0) >= 50 ? 'TUNTAS' : 'REMIDI',
+          t.guru_penguji || '',
+          t.catatan || '',
+        ]
+      }),
       [],
       ['RINGKASAN HASIL ASESMEN KELAS:'],
       [`Total Murid Terdata: ${rows.length} siswa`, `Rata-rata Skor: ${avgScore}`, `Jumlah Tuntas: ${tuntasCount} siswa`, `Wajib Remidi: ${remidiCount} siswa`],
@@ -219,7 +246,11 @@ function exportWord(rows, kelas) {
     const remidiCount = rows.length - tuntasCount
     const guruPenguji = rows[0]?.guru_penguji || 'AJI BAGUS KHOIRI, S.Pd.'
 
-    const rowsHtml = rows.map((t, i) => `
+    const rowsHtml = rows.map((t, i) => {
+      const effLevel = (Number(t.skor_total) >= 50 && (!t.level || t.level.toLowerCase().includes('remidi')))
+        ? getLevel(t.skor_total).label
+        : (t.level || getLevel(t.skor_total).label)
+      return `
       <tr>
         <td style="text-align: center;">${i + 1}</td>
         <td style="text-align: center; font-family: monospace;">${t.murid?.nisn || '-'}</td>
@@ -230,12 +261,12 @@ function exportWord(rows, kelas) {
         <td style="text-align: center;">${t.skor_tajwid ?? '-'}</td>
         <td style="text-align: center;">${t.skor_kelancaran ?? '-'}</td>
         <td style="text-align: center; font-weight: bold; background-color: #f1f5f9;">${t.skor_total ?? '-'}</td>
-        <td style="text-align: center;">${t.level || '-'}</td>
+        <td style="text-align: center;">${effLevel}</td>
         <td style="text-align: center; font-weight: bold; color: ${(Number(t.skor_total) || 0) >= 50 ? '#166534' : '#991b1b'};">
           ${(Number(t.skor_total) || 0) >= 50 ? 'TUNTAS' : 'REMIDI'}
         </td>
       </tr>
-    `).join('')
+    `}).join('')
 
     const docContent = `
       <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -413,7 +444,7 @@ export default function Reports() {
 
   // Level distribution
   const dist = LEVEL_META.reduce((acc, lv) => {
-    acc[lv.label] = data.filter((t) => matchLevel(t.level, lv.key)).length
+    acc[lv.label] = data.filter((t) => matchLevel(t.level, lv.key, t.skor_total)).length
     return acc
   }, {})
 
@@ -636,7 +667,10 @@ export default function Reports() {
                         {t.tanggal_tes ? new Date(t.tanggal_tes).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
                       </span>
                       {(() => {
-                        const lm = getLevelMeta(t.level)
+                        const effLevel = (Number(t.skor_total) >= 50 && (!t.level || t.level.toLowerCase().includes('remidi')))
+                          ? getLevel(t.skor_total).label
+                          : (t.level || getLevel(t.skor_total).label)
+                        const lm = getLevelMeta(effLevel, t.skor_total)
                         return (
                           <span
                             className="badge-level text-[10px]"
@@ -646,7 +680,7 @@ export default function Reports() {
                               border: `1px solid ${lm.color}40`,
                             }}
                           >
-                            {lm.emoji} {t.level}
+                            {lm.emoji} {effLevel}
                           </span>
                         )
                       })()}
@@ -693,7 +727,10 @@ export default function Reports() {
                           </td>
                           <td className="px-4 py-2.5">
                             {(() => {
-                              const lm = getLevelMeta(t.level)
+                              const effLevel = (Number(t.skor_total) >= 50 && (!t.level || t.level.toLowerCase().includes('remidi')))
+                                ? getLevel(t.skor_total).label
+                                : (t.level || getLevel(t.skor_total).label)
+                              const lm = getLevelMeta(effLevel, t.skor_total)
                               return (
                                 <span
                                   className="badge-level text-[10px]"
@@ -703,7 +740,7 @@ export default function Reports() {
                                     border: `1px solid ${lm.color}40`,
                                   }}
                                 >
-                                  {lm.emoji} {t.level}
+                                  {lm.emoji} {effLevel}
                                 </span>
                               )
                             })()}
@@ -779,23 +816,28 @@ export default function Reports() {
                 </tr>
               </thead>
               <tbody>
-                {data.map((t, i) => (
-                  <tr key={t.id} className="text-center">
-                    <td className="border border-black p-1">{i + 1}</td>
-                    <td className="border border-black p-1 font-mono">{t.murid?.nisn || '-'}</td>
-                    <td className="border border-black p-1 text-left font-semibold">{t.murid?.nama || '-'}</td>
-                    <td className="border border-black p-1">{t.murid?.kelas || '-'}</td>
-                    <td className="border border-black p-1 whitespace-nowrap">{t.tanggal_tes || '-'}</td>
-                    <td className="border border-black p-1">{t.skor_makhraj}</td>
-                    <td className="border border-black p-1">{t.skor_tajwid}</td>
-                    <td className="border border-black p-1">{t.skor_kelancaran}</td>
-                    <td className="border border-black p-1 font-bold bg-gray-50">{t.skor_total}</td>
-                    <td className="border border-black p-1 font-semibold">{t.level}</td>
-                    <td className="border border-black p-1 font-bold" style={{ color: (Number(t.skor_total) || 0) >= 50 ? '#15803d' : '#b91c1c' }}>
-                      {(Number(t.skor_total) || 0) >= 50 ? 'Tuntas' : 'Remidi'}
-                    </td>
-                  </tr>
-                ))}
+                {data.map((t, i) => {
+                  const effLevel = (Number(t.skor_total) >= 50 && (!t.level || t.level.toLowerCase().includes('remidi')))
+                    ? getLevel(t.skor_total).label
+                    : (t.level || getLevel(t.skor_total).label)
+                  return (
+                    <tr key={t.id} className="text-center">
+                      <td className="border border-black p-1">{i + 1}</td>
+                      <td className="border border-black p-1 font-mono">{t.murid?.nisn || '-'}</td>
+                      <td className="border border-black p-1 text-left font-semibold">{t.murid?.nama || '-'}</td>
+                      <td className="border border-black p-1">{t.murid?.kelas || '-'}</td>
+                      <td className="border border-black p-1 whitespace-nowrap">{t.tanggal_tes || '-'}</td>
+                      <td className="border border-black p-1">{t.skor_makhraj}</td>
+                      <td className="border border-black p-1">{t.skor_tajwid}</td>
+                      <td className="border border-black p-1">{t.skor_kelancaran}</td>
+                      <td className="border border-black p-1 font-bold bg-gray-50">{t.skor_total}</td>
+                      <td className="border border-black p-1 font-semibold">{effLevel}</td>
+                      <td className="border border-black p-1 font-bold" style={{ color: (Number(t.skor_total) || 0) >= 50 ? '#15803d' : '#b91c1c' }}>
+                        {(Number(t.skor_total) || 0) >= 50 ? 'Tuntas' : 'Remidi'}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
 

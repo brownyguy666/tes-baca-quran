@@ -16,7 +16,8 @@ function getRomanMonth(monthIndex) {
 
 function getPredikatInfo(totalScore, levelLabel) {
   const total = Number(totalScore) || 0
-  if (total < 50 || (levelLabel && levelLabel.toLowerCase().includes('remidi'))) {
+  // Remidi HANYA untuk nilai di bawah 50 (< 50)
+  if (total < 50) {
     return {
       label: 'Remidi (Wajib Mengulang)',
       tier: 'remidi',
@@ -25,7 +26,7 @@ function getPredikatInfo(totalScore, levelLabel) {
       isPassed: false,
     }
   }
-  if (total >= 91 || (levelLabel && levelLabel.toLowerCase().includes('mumtaz'))) {
+  if (total >= 91) {
     return {
       label: '✦ Mumtaz (Tartil)',
       tier: 'mumtaz',
@@ -34,7 +35,7 @@ function getPredikatInfo(totalScore, levelLabel) {
       isPassed: true,
     }
   }
-  if (total >= 76 || (levelLabel && levelLabel.toLowerCase().includes('mahir'))) {
+  if (total >= 76) {
     return {
       label: 'Mahir',
       tier: 'mahir',
@@ -43,7 +44,7 @@ function getPredikatInfo(totalScore, levelLabel) {
       isPassed: true,
     }
   }
-  if (total >= 61 || (levelLabel && levelLabel.toLowerCase().includes('menengah'))) {
+  if (total >= 61) {
     return {
       label: 'Menengah',
       tier: 'menengah',
