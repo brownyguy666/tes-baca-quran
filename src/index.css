@@ -425,3 +425,30 @@ input[type="range"]::-moz-range-thumb {
     flex-shrink: 0;
   }
 }
+
+/* ── Print Media Rules for Official School Reports ──────────── */
+@media print {
+  @page {
+    size: landscape;
+    margin: 10mm;
+  }
+  body, html, #root {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+  aside, nav, header, .print\:hidden {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .pattern-bg {
+    background: none !important;
+  }
+}

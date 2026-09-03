@@ -74,7 +74,7 @@ function Topbar({ onMenuClick }) {
 
   return (
     <header
-      className="sticky top-0 z-20 flex items-center justify-between px-4 md:px-5 py-3"
+      className="sticky top-0 z-20 flex items-center justify-between px-4 md:px-5 py-3 print:hidden"
       style={{
         background: 'rgba(11,15,25,0.92)',
         backdropFilter: 'blur(16px)',
@@ -334,7 +334,7 @@ function BottomNav() {
   }
 
   return (
-    <nav className="bottom-nav" aria-label="Navigasi utama mobile">
+    <nav className="bottom-nav print:hidden" aria-label="Navigasi utama mobile">
       {items.map(({ to, icon: Icon, label }) => (
         <NavLink
           key={to}
@@ -356,12 +356,12 @@ export default function Layout({ children }) {
 
   return (
     <div
-      className="flex h-full min-h-screen pattern-bg w-full max-w-full overflow-x-hidden"
+      className="flex h-full min-h-screen pattern-bg w-full max-w-full overflow-x-hidden print:min-h-0 print:overflow-visible"
       style={{ background: 'var(--bg-canvas)' }}
     >
       {/* ── Desktop Sidebar ── */}
       <aside
-        className="hidden md:flex flex-col fixed inset-y-0 left-0 z-30"
+        className="hidden md:flex flex-col fixed inset-y-0 left-0 z-30 print:hidden"
         style={{
           width: 'var(--sidebar-width)',
           background: 'rgba(17,24,39,0.95)',
@@ -375,7 +375,7 @@ export default function Layout({ children }) {
       {/* ── Mobile Overlay ── */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 md:hidden"
+          className="fixed inset-0 z-40 md:hidden print:hidden"
           style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)' }}
           onClick={() => setMobileOpen(false)}
         />
@@ -384,7 +384,7 @@ export default function Layout({ children }) {
       {/* ── Mobile Sidebar Drawer ── */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 md:hidden
+          fixed inset-y-0 left-0 z-50 md:hidden print:hidden
           shadow-2xl transform transition-transform duration-300
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
@@ -409,11 +409,11 @@ export default function Layout({ children }) {
 
       {/* ── Main area ── */}
       <div
-        className="flex-1 flex flex-col min-h-screen md:ml-[var(--sidebar-width)] w-full max-w-full min-w-0 overflow-x-hidden"
+        className="flex-1 flex flex-col min-h-screen md:ml-[var(--sidebar-width)] print:ml-0 print:min-h-0 print:static w-full max-w-full min-w-0 overflow-x-hidden print:overflow-visible"
       >
         <Topbar onMenuClick={() => setMobileOpen(true)} />
 
-        <main className="flex-1 w-full max-w-full min-w-0 px-3 py-3 sm:px-5 sm:py-5 md:px-6 md:py-6 lg:px-8 lg:py-8 animate-in mobile-content-pad">
+        <main className="flex-1 w-full max-w-full min-w-0 px-3 py-3 sm:px-5 sm:py-5 md:px-6 md:py-6 lg:px-8 lg:py-8 animate-in mobile-content-pad print:p-0 print:m-0 print:static">
           {children}
         </main>
       </div>

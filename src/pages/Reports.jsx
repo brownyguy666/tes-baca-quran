@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { LEVELS } from '../utils/scoring'
 import * as XLSX from 'xlsx'
 import {
-  BarChart3, Filter, Download, FileSpreadsheet,
+  BarChart3, Filter, Download, FileSpreadsheet, FileText,
   Printer, ChevronDown, Loader2, TrendingUp,
   GraduationCap, Calendar, UserCheck, Sparkles, CheckCircle,
 } from 'lucide-react'
@@ -80,25 +80,34 @@ function LevelChart({ dist, total }) {
 function exportExcel(rows, kelas) {
   try {
     const wb = XLSX.utils.book_new()
+    const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+    const avgScore = rows.length
+      ? (rows.reduce((s, t) => s + (Number(t.skor_total) || 0), 0) / rows.length).toFixed(1)
+      : '0'
+    const tuntasCount = rows.filter((r) => (Number(r.skor_total) || 0) >= 50).length
+    const remidiCount = rows.length - tuntasCount
+    const guruPenguji = rows[0]?.guru_penguji || 'AJI BAGUS KHOIRI, S.Pd.'
 
-    // Build worksheet data with header
+    // Build worksheet data with official school Kop and 3-column signature block
     const wsData = [
-      ['SMP NEGERI 2 GLAGAH - BANYUWANGI'],
-      ['REKAPITULASI HASIL TES KEMAMPUAN BACA AL-QUR\'AN'],
-      [`Kelas: ${kelas || 'Semua Kelas'} | Tanggal Unduh: ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`],
+      ['PEMERINTAH KABUPATEN BANYUWANGI - DINAS PENDIDIKAN'],
+      ['SMP NEGERI 2 GLAGAH'],
+      ['LEMBAR REKAPITULASI RESMI HASIL ASESMEN KEMAMPUAN BACA AL-QUR\'AN (TILAWAH)'],
+      [`Tahun Ajaran: ${new Date().getFullYear()}/${new Date().getFullYear() + 1} | Kelas: ${kelas ? `Kelas ${kelas}` : 'Semua Kelas'} | Tanggal Cetak: ${today}`],
       [], // blank line
       [
         'No',
         'NISN',
-        'Nama Murid',
+        'Nama Peserta Didik',
         'Kelas',
         'Tanggal Tes',
         'Surat / Ayat yang Dibaca',
         'Skor Makhraj (35%)',
         'Skor Tajwid (40%)',
         'Skor Kelancaran (25%)',
-        'Total Nilai',
+        'Total Nilai (100%)',
         'Predikat Level',
+        'Status Ketuntasan',
         'Guru Penguji',
         'Catatan / Evaluasi',
       ],
@@ -114,9 +123,59 @@ function exportExcel(rows, kelas) {
         Number(t.skor_kelancaran) || 0,
         Number(t.skor_total) || 0,
         t.level || '',
+        (Number(t.skor_total) || 0) >= 50 ? 'TUNTAS' : 'REMIDI',
         t.guru_penguji || '',
         t.catatan || '',
       ]),
+      [],
+      ['RINGKASAN HASIL ASESMEN KELAS:'],
+      [`Total Murid Terdata: ${rows.length} siswa`, `Rata-rata Skor: ${avgScore}`, `Jumlah Tuntas: ${tuntasCount} siswa`, `Wajib Remidi: ${remidiCount} siswa`],
+      [],
+      [],
+      // 3 Kolom Tanda Tangan Resmi (Koordinator PAI, Kurikulum, Kepala Sekolah)
+      [
+        '',
+        'Mengesahkan / Penguji,',
+        '',
+        '',
+        'Mengetahui,',
+        '',
+        '',
+        `Banyuwangi, ${today}`,
+      ],
+      [
+        '',
+        'Koordinator Guru PAI,',
+        '',
+        '',
+        'Urusan Kurikulum,',
+        '',
+        '',
+        'Kepala SMP Negeri 2 Glagah,',
+      ],
+      [],
+      [],
+      [],
+      [
+        '',
+        guruPenguji,
+        '',
+        '',
+        '( .................................................... )',
+        '',
+        '',
+        'SRIATUN, S.Pd.',
+      ],
+      [
+        '',
+        'Guru Pendidikan Agama Islam',
+        '',
+        '',
+        'NIP. .........................................',
+        '',
+        '',
+        'NIP. 197006061999032006',
+      ],
     ]
 
     const ws = XLSX.utils.aoa_to_sheet(wsData)
@@ -124,27 +183,192 @@ function exportExcel(rows, kelas) {
     // Set column widths
     ws['!cols'] = [
       { wch: 5 },  // No
-      { wch: 14 }, // NISN
-      { wch: 28 }, // Nama
+      { wch: 15 }, // NISN
+      { wch: 30 }, // Nama
       { wch: 10 }, // Kelas
       { wch: 14 }, // Tanggal
-      { wch: 26 }, // Surat/Ayat
+      { wch: 28 }, // Surat/Ayat
       { wch: 18 }, // Makhraj
       { wch: 18 }, // Tajwid
       { wch: 20 }, // Kelancaran
-      { wch: 12 }, // Total
-      { wch: 18 }, // Level
+      { wch: 16 }, // Total
+      { wch: 20 }, // Level
+      { wch: 16 }, // Status
       { wch: 26 }, // Penguji
       { wch: 35 }, // Catatan
     ]
 
-    XLSX.utils.book_append_sheet(wb, ws, 'Rekap Penilaian')
-    const fileName = `Rekap_Baca_Quran_SMPN2Glagah_${kelas ? `Kelas_${kelas}` : 'Semua_Kelas'}_${new Date().toISOString().split('T')[0]}.xlsx`
+    XLSX.utils.book_append_sheet(wb, ws, 'Rekap Resmi')
+    const fileName = `Lembar_Resmi_Nilai_AlQuran_SMPN2Glagah_${kelas ? `Kelas_${kelas}` : 'Semua_Kelas'}_${new Date().toISOString().split('T')[0]}.xlsx`
     XLSX.writeFile(wb, fileName)
-    toast.success('File Excel (.xlsx) berhasil diunduh! 📊')
+    toast.success('File Excel (.xlsx) resmi berhasil diunduh! 📊')
   } catch (err) {
     console.error(err)
-    toast.error('Gagal membuat file Excel')
+    toast.error('Gagal membuat file Excel: ' + err.message)
+  }
+}
+
+// ── Word Export (.doc) siap cetak dan edit di Microsoft Word ─────────────────
+function exportWord(rows, kelas) {
+  try {
+    const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+    const avgScore = rows.length
+      ? (rows.reduce((s, t) => s + (Number(t.skor_total) || 0), 0) / rows.length).toFixed(1)
+      : '0'
+    const tuntasCount = rows.filter((r) => (Number(r.skor_total) || 0) >= 50).length
+    const remidiCount = rows.length - tuntasCount
+    const guruPenguji = rows[0]?.guru_penguji || 'AJI BAGUS KHOIRI, S.Pd.'
+
+    const rowsHtml = rows.map((t, i) => `
+      <tr>
+        <td style="text-align: center;">${i + 1}</td>
+        <td style="text-align: center; font-family: monospace;">${t.murid?.nisn || '-'}</td>
+        <td style="font-weight: bold;">${t.murid?.nama || '-'}</td>
+        <td style="text-align: center;">${t.murid?.kelas || '-'}</td>
+        <td style="text-align: center;">${t.tanggal_tes || '-'}</td>
+        <td style="text-align: center;">${t.skor_makhraj ?? '-'}</td>
+        <td style="text-align: center;">${t.skor_tajwid ?? '-'}</td>
+        <td style="text-align: center;">${t.skor_kelancaran ?? '-'}</td>
+        <td style="text-align: center; font-weight: bold; background-color: #f1f5f9;">${t.skor_total ?? '-'}</td>
+        <td style="text-align: center;">${t.level || '-'}</td>
+        <td style="text-align: center; font-weight: bold; color: ${(Number(t.skor_total) || 0) >= 50 ? '#166534' : '#991b1b'};">
+          ${(Number(t.skor_total) || 0) >= 50 ? 'TUNTAS' : 'REMIDI'}
+        </td>
+      </tr>
+    `).join('')
+
+    const docContent = `
+      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+      <head>
+        <meta charset='utf-8'>
+        <title>Rekapitulasi Hasil Tes Baca Al-Qur'an</title>
+        <!--[if gte mso 9]>
+        <xml>
+          <w:WordDocument>
+            <w:View>Print</w:View>
+            <w:Zoom>100</w:Zoom>
+            <w:DoNotOptimizeForBrowser/>
+          </w:WordDocument>
+        </xml>
+        <![endif]-->
+        <style>
+          @page Section1 {
+            size: 841.9pt 595.3pt;
+            mso-page-orientation: landscape;
+            margin: 36.0pt 36.0pt 36.0pt 36.0pt;
+          }
+          div.Section1 { page: Section1; }
+          body { font-family: 'Times New Roman', Times, serif; font-size: 11pt; color: #000; }
+          table { width: 100%; border-collapse: collapse; }
+          th { border: 1px solid #000; padding: 6px 4px; background-color: #e2e8f0; font-size: 9.5pt; font-weight: bold; }
+          td { border: 1px solid #000; padding: 5px 4px; font-size: 9.5pt; }
+          .kop-title { font-size: 16pt; font-weight: bold; margin: 0; }
+          .kop-sub { font-size: 9pt; margin: 1px 0; }
+          .divider-double { border-top: 3px solid #000; border-bottom: 1px solid #000; height: 3px; margin: 6px 0 14px; }
+        </style>
+      </head>
+      <body>
+        <div class="Section1">
+          <!-- Kop Surat Resmi Sekolah dengan Logo -->
+          <table style="border: none; width: 100%; margin-bottom: 4px;">
+            <tr style="border: none;">
+              <td style="border: none; width: 80px; text-align: center; vertical-align: middle;">
+                <img src="${window.location.origin}/logo-smpn2glagah.png" width="70" height="70" alt="Logo" style="object-fit: contain;" />
+              </td>
+              <td style="border: none; text-align: center; vertical-align: middle;">
+                <p style="margin: 0; font-size: 11pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;">
+                  Pemerintah Kabupaten Banyuwangi &middot; Dinas Pendidikan
+                </p>
+                <p class="kop-title">SMP NEGERI 2 GLAGAH</p>
+                <p class="kop-sub">Jl. Raya Glagah, Kecamatan Glagah, Kabupaten Banyuwangi, Jawa Timur 68432</p>
+                <p class="kop-sub">Laman: smpn2glagah.sch.id &middot; Pos-el: info@smpn2glagah.sch.id &middot; NPSN: 20525649</p>
+              </td>
+              <td style="border: none; width: 80px;"></td>
+            </tr>
+          </table>
+          <div class="divider-double"></div>
+
+          <!-- Judul Dokumen -->
+          <div style="text-align: center; margin-bottom: 12px;">
+            <h3 style="margin: 0; font-size: 13pt; font-weight: bold; text-transform: uppercase; text-decoration: underline;">
+              LEMBAR REKAPITULASI RESMI HASIL ASESMEN BACA AL-QUR'AN (TILAWAH)
+            </h3>
+            <p style="margin: 3px 0 0; font-size: 10pt;">
+              Tahun Ajaran ${new Date().getFullYear()}/${new Date().getFullYear() + 1} &middot; ${kelas ? `Kelas: ${kelas}` : 'Semua Kelas'} &middot; Tanggal: ${today}
+            </p>
+          </div>
+
+          <!-- Tabel Data Murid -->
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 25px;">No</th>
+                <th style="width: 85px;">NISN</th>
+                <th>Nama Peserta Didik</th>
+                <th style="width: 50px;">Kelas</th>
+                <th style="width: 80px;">Tanggal</th>
+                <th style="width: 60px;">Makhraj (35%)</th>
+                <th style="width: 60px;">Tajwid (40%)</th>
+                <th style="width: 65px;">Kelancaran (25%)</th>
+                <th style="width: 55px;">Total</th>
+                <th style="width: 100px;">Predikat</th>
+                <th style="width: 65px;">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+
+          <!-- Ringkasan Statistik Kelas -->
+          <div style="margin-top: 10px; font-size: 9.5pt;">
+            <p style="margin: 2px 0;"><strong>Ringkasan Hasil Penilaian:</strong></p>
+            <p style="margin: 1px 0;">Total Peserta Didik: <strong>${rows.length}</strong> &middot; Rata-rata Skor: <strong>${avgScore}</strong> &middot; Tuntas: <strong>${tuntasCount} siswa</strong> &middot; Wajib Remidial: <strong>${remidiCount} siswa</strong></p>
+          </div>
+
+          <!-- 3 Kolom Tanda Tangan Resmi (Koordinator PAI, Kurikulum, Kepala Sekolah) -->
+          <table style="border: none; width: 100%; margin-top: 25px; page-break-inside: avoid;">
+            <tr style="border: none;">
+              <td style="border: none; width: 33%; text-align: center; vertical-align: top;">
+                <p style="margin: 0;">Mengesahkan / Penguji,</p>
+                <p style="margin: 1px 0 60px; font-weight: bold;">Koordinator Guru PAI</p>
+                <p style="margin: 0; font-weight: bold; text-decoration: underline;">${guruPenguji}</p>
+                <p style="margin: 1px 0; font-size: 9pt;">Guru Pendidikan Agama Islam</p>
+              </td>
+
+              <td style="border: none; width: 33%; text-align: center; vertical-align: top;">
+                <p style="margin: 0;">Mengetahui,</p>
+                <p style="margin: 1px 0 60px; font-weight: bold;">Urusan Kurikulum</p>
+                <p style="margin: 0; font-weight: bold; text-decoration: underline;">( .................................................... )</p>
+                <p style="margin: 1px 0; font-size: 9pt;">NIP. .........................................</p>
+              </td>
+
+              <td style="border: none; width: 34%; text-align: center; vertical-align: top;">
+                <p style="margin: 0;">Banyuwangi, ${today}</p>
+                <p style="margin: 1px 0 60px; font-weight: bold;">Kepala SMP Negeri 2 Glagah</p>
+                <p style="margin: 0; font-weight: bold; text-decoration: underline;">SRIATUN, S.Pd.</p>
+                <p style="margin: 1px 0; font-size: 9pt;">NIP. 197006061999032006</p>
+              </td>
+            </tr>
+          </table>
+        </div>
+      </body>
+      </html>
+    `
+
+    const blob = new Blob(['\ufeff', docContent], { type: 'application/msword' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `Lembar_Resmi_Nilai_AlQuran_SMPN2Glagah_${kelas ? `Kelas_${kelas}` : 'Semua_Kelas'}_${new Date().toISOString().split('T')[0]}.doc`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    toast.success('File Word (.doc) resmi berhasil diunduh! 📝')
+  } catch (err) {
+    console.error(err)
+    toast.error('Gagal export Word: ' + err.message)
   }
 }
 
@@ -194,8 +418,11 @@ export default function Reports() {
   }, {})
 
   const avgScore = data.length
-    ? (data.reduce((s, t) => s + (t.skor_total || 0), 0) / data.length).toFixed(1)
+    ? (data.reduce((s, t) => s + (Number(t.skor_total) || 0), 0) / data.length).toFixed(1)
     : '—'
+
+  const tuntasCount = data.filter((t) => (Number(t.skor_total) || 0) >= 50).length
+  const remidiCount = data.length - tuntasCount
 
   // Cari level dengan jumlah murid TERBANYAK secara akurat
   let bestLevel = null
@@ -217,14 +444,14 @@ export default function Reports() {
           <BarChart3 className="w-6 h-6" style={{ color: '#d4af37' }} />
           Rekap &amp; Laporan Nilai
         </h1>
-        <p className="text-sm mt-1" style={{ color: '#475569' }}>
-          Distribusi capaian level, statistik kelas, cetak rapor, dan unduh Excel resmi
+        <p className="text-sm mt-1" style={{ color: '#94a3b8' }}>
+          Distribusi capaian level, statistik kelas, cetak lembar resmi, dan ekspor Word / Excel
         </p>
       </div>
 
       {/* ── Filter Card (Hidden on print) ── */}
       <div className="card p-5 space-y-4 animate-in print:hidden">
-        <h2 className="font-semibold text-sm flex items-center gap-2" style={{ color: '#cbd5e1' }}>
+        <h2 className="font-semibold text-sm flex items-center gap-2 text-slate-200">
           <Filter className="w-4 h-4" style={{ color: '#d4af37' }} />
           Filter Rekapitulasi
         </h2>
@@ -283,67 +510,87 @@ export default function Reports() {
           {/* KPI Summary (Hidden on print) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-in print:hidden">
             <div className="kpi-card kpi-indigo">
-              <p className="text-[11px] font-bold uppercase tracking-widest mb-1" style={{ color: '#475569' }}>
+              <p className="text-[11px] font-bold uppercase tracking-widest mb-1 text-slate-400">
                 Total Tes Terdata
               </p>
               <p className="text-3xl font-black text-indigo-300">{data.length}</p>
-              <p className="text-xs mt-1" style={{ color: '#475569' }}>
+              <p className="text-xs mt-1 text-slate-400">
                 {filterKelas ? `Kelas ${filterKelas}` : 'Semua kelas'}
               </p>
             </div>
             <div className="kpi-card kpi-gold">
-              <p className="text-[11px] font-bold uppercase tracking-widest mb-1" style={{ color: '#475569' }}>
+              <p className="text-[11px] font-bold uppercase tracking-widest mb-1 text-slate-400">
                 Rata-rata Skor
               </p>
               <p className="text-3xl font-black text-yellow-300">{avgScore}</p>
-              <p className="text-xs mt-1" style={{ color: '#475569' }}>Skor tertimbang</p>
+              <p className="text-xs mt-1 text-slate-400">Skor tertimbang</p>
             </div>
             <div className="kpi-card kpi-blue">
-              <p className="text-[11px] font-bold uppercase tracking-widest mb-1" style={{ color: '#475569' }}>
+              <p className="text-[11px] font-bold uppercase tracking-widest mb-1 text-slate-400">
                 Level Terbanyak
               </p>
-              <p className="text-2xl font-black text-blue-300 truncate">
-                {mostFrequentLevel ? `${mostFrequentLevel.emoji} ${mostFrequentLevel.label.split(' ')[0]}` : '—'}
+              <p className="text-xl font-bold flex items-center gap-2 mt-1 truncate" style={{ color: mostFrequentLevel?.color || '#cbd5e1' }}>
+                <span>{mostFrequentLevel?.emoji || '—'}</span>
+                <span className="truncate">{mostFrequentLevel?.label || '—'}</span>
               </p>
-              <p className="text-xs mt-1" style={{ color: '#475569' }}>
-                {mostFrequentLevel ? `${dist[mostFrequentLevel.label] || 0} murid` : 'Belum ada data'}
+              <p className="text-xs mt-1 text-slate-400">
+                {mostFrequentLevel ? `${dist[mostFrequentLevel.label]} murid` : 'Belum ada data'}
               </p>
             </div>
           </div>
 
-          {/* Chart card (Hidden on print) */}
+          {/* Chart Card (Hidden on print) */}
           <div className="card p-6 space-y-4 animate-in print:hidden">
-            <h2 className="font-semibold flex items-center gap-2" style={{ color: '#cbd5e1' }}>
-              <TrendingUp className="w-5 h-5" style={{ color: '#d4af37' }} />
-              Distribusi Level Bacaan
+            <h2 className="font-semibold text-sm flex items-center gap-2 text-slate-200">
+              <TrendingUp className="w-4 h-4" style={{ color: '#d4af37' }} />
+              Distribusi Tingkat Kemampuan
             </h2>
             <LevelChart dist={dist} total={data.length} />
           </div>
 
           {/* Action Bar (Hidden on print) */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 animate-in print:hidden">
-            <p className="text-sm font-semibold" style={{ color: '#94a3b8' }}>
-              Ditemukan <span style={{ color: '#f8fafc' }}>{data.length}</span> rekam penilaian
+            <p className="text-sm font-semibold text-slate-300">
+              Ditemukan <span className="text-white font-bold">{data.length}</span> rekam penilaian
               {filterKelas && ` untuk Kelas ${filterKelas}`}
             </p>
             <div className="flex gap-2.5 flex-wrap">
               <button
                 id="export-excel-btn"
-                className="btn-gold flex items-center gap-2 text-xs py-2.5"
+                className="btn-gold flex items-center gap-2 text-xs py-2 px-3.5 shadow-md"
                 onClick={() => exportExcel(data, filterKelas)}
                 disabled={data.length === 0}
+                title="Unduh rekapitulasi nilai resmi dalam format Microsoft Excel (.xlsx)"
               >
-                <FileSpreadsheet className="w-4 h-4" />
-                Download Excel (.xlsx)
+                <FileSpreadsheet className="w-4 h-4 text-emerald-950" />
+                <span>Download Excel (.xlsx)</span>
               </button>
+
+              <button
+                id="export-word-btn"
+                className="btn-secondary flex items-center gap-2 text-xs py-2 px-3.5 shadow-md"
+                onClick={() => exportWord(data, filterKelas)}
+                disabled={data.length === 0}
+                style={{
+                  background: 'rgba(59,130,246,0.15)',
+                  border: '1px solid rgba(59,130,246,0.35)',
+                  color: '#93c5fd',
+                }}
+                title="Unduh lembar resmi siap cetak & edit dalam format Microsoft Word (.doc)"
+              >
+                <FileText className="w-4 h-4 text-blue-400" />
+                <span>Download Word (.doc)</span>
+              </button>
+
               <button
                 id="print-report-btn"
-                className="btn-secondary flex items-center gap-2 text-xs py-2.5"
+                className="btn-secondary flex items-center gap-2 text-xs py-2 px-3.5 shadow-md"
                 onClick={() => window.print()}
                 disabled={data.length === 0}
+                title="Cetak langsung atau simpan sebagai PDF resmi"
               >
-                <Printer className="w-4 h-4" style={{ color: '#3b82f6' }} />
-                Cetak Lembar Resmi
+                <Printer className="w-4 h-4 text-amber-400" />
+                <span>Cetak Lembar Resmi</span>
               </button>
             </div>
           </div>
@@ -358,18 +605,36 @@ export default function Reports() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-bold text-sm text-slate-100 truncate">
-                          {i + 1}. {t.murid?.nama || '—'}
+                          {i + 1}. {t.murid?.nama || '-'}
                         </p>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          Kelas {t.murid?.kelas || '—'} {t.murid?.nisn ? `· NISN: ${t.murid.nisn}` : ''}
+                          Kelas {t.murid?.kelas} · NISN: {t.murid?.nisn || '-'}
                         </p>
                       </div>
-                      <div className="text-right flex-shrink-0">
-                        <span className="text-lg font-black text-amber-300">{t.skor_total}</span>
+                      <span className="text-base font-black text-amber-300 flex-shrink-0">
+                        {t.skor_total}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 py-2 border-y border-white/5 text-center text-xs">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Makhraj</span>
+                        <span className="font-semibold text-slate-200">{t.skor_makhraj ?? '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Tajwid</span>
+                        <span className="font-semibold text-slate-200">{t.skor_tajwid ?? '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Kelancaran</span>
+                        <span className="font-semibold text-slate-200">{t.skor_kelancaran ?? '—'}</span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-white/5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        {t.tanggal_tes ? new Date(t.tanggal_tes).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                      </span>
                       {(() => {
                         const lm = getLevelMeta(t.level)
                         return (
@@ -385,61 +650,43 @@ export default function Reports() {
                           </span>
                         )
                       })()}
-                      <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">M:{t.skor_makhraj}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">T:{t.skor_tajwid}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">K:{t.skor_kelancaran}</span>
-                      </div>
                     </div>
                   </div>
                 ))}
-                {data.length > 30 && (
-                  <p className="text-xs text-center py-2 text-slate-400">
-                    Menampilkan 30 dari {data.length} hasil. Download Excel untuk data lengkap.
-                  </p>
-                )}
               </div>
 
-              {/* ── Desktop Table (Desktop only) ── */}
+              {/* ── Desktop Table ── */}
               <div className="hidden md:block card overflow-hidden animate-in print:hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
-                        {['No', 'Nama', 'Kelas', 'NISN', 'Tanggal', 'Makhraj', 'Tajwid', 'Kelancaran', 'Total', 'Level']
-                          .map((h) => (
-                            <th key={h}
-                                className="px-4 py-3.5 text-left text-[11px] font-black uppercase tracking-widest"
-                                style={{ color: '#334155', whiteSpace: 'nowrap' }}>
-                              {h}
-                            </th>
-                          ))}
+                      <tr className="border-b text-xs uppercase tracking-wider"
+                          style={{ borderColor: 'rgba(255,255,255,0.08)', color: '#64748b' }}>
+                        <th className="px-4 py-3 text-left w-12">#</th>
+                        <th className="px-4 py-3 text-left">Nama Murid</th>
+                        <th className="px-4 py-3 text-left w-20">Kelas</th>
+                        <th className="px-4 py-3 text-left w-28">Tanggal</th>
+                        <th className="px-4 py-3 text-center w-20">Makhraj</th>
+                        <th className="px-4 py-3 text-center w-20">Tajwid</th>
+                        <th className="px-4 py-3 text-center w-20">Lancar</th>
+                        <th className="px-4 py-3 text-center w-20">Total</th>
+                        <th className="px-4 py-3 text-left w-36">Level</th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {data.slice(0, 50).map((t, i) => (
-                        <tr key={t.id}
-                            style={{
-                              borderBottom: '1px solid rgba(255,255,255,0.04)',
-                              background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.015)',
-                            }}>
-                          <td className="px-4 py-2.5 text-xs" style={{ color: '#475569' }}>{i+1}</td>
-                          <td className="px-4 py-2.5 font-medium" style={{ color: '#cbd5e1' }}>
-                            {t.murid?.nama || '—'}
+                    <tbody className="divide-y divide-white/5">
+                      {data.map((t, i) => (
+                        <tr key={t.id} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="px-4 py-2.5 text-xs text-slate-500 font-mono">{i + 1}</td>
+                          <td className="px-4 py-2.5">
+                            <p className="font-semibold text-slate-200">{t.murid?.nama || '-'}</p>
+                            <p className="text-[11px] text-slate-500 font-mono">NISN: {t.murid?.nisn || '-'}</p>
                           </td>
-                          <td className="px-4 py-2.5 text-xs" style={{ color: '#64748b' }}>
-                            {t.murid?.kelas || '—'}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs font-mono" style={{ color: '#64748b' }}>
-                            {t.murid?.nisn || '—'}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs whitespace-nowrap" style={{ color: '#64748b' }}>
-                            {new Date(t.tanggal_tes).toLocaleDateString('id-ID', {
-                              day:'2-digit', month:'short', year:'numeric' })}
+                          <td className="px-4 py-2.5 text-xs text-slate-400">{t.murid?.kelas}</td>
+                          <td className="px-4 py-2.5 text-xs text-slate-400">
+                            {t.tanggal_tes ? new Date(t.tanggal_tes).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '-'}
                           </td>
                           {[t.skor_makhraj, t.skor_tajwid, t.skor_kelancaran].map((s, si) => (
-                            <td key={si} className="px-4 py-2.5 text-center font-mono text-xs"
-                                style={{ color: '#94a3b8' }}>{s ?? '—'}</td>
+                            <td key={si} className="px-4 py-2.5 text-center font-mono text-xs text-slate-400">{s ?? '—'}</td>
                           ))}
                           <td className="px-4 py-2.5 text-center">
                             <span className="font-black text-amber-300">{t.skor_total}</span>
@@ -466,8 +713,8 @@ export default function Reports() {
                     </tbody>
                   </table>
                   {data.length > 50 && (
-                    <p className="text-xs text-center py-3" style={{ color: '#475569' }}>
-                      Menampilkan 50 dari {data.length} baris. Klik <strong>Download Excel</strong> untuk semua data.
+                    <p className="text-xs text-center py-3 text-slate-500">
+                      Menampilkan 50 dari {data.length} baris. Klik <strong>Download Excel</strong> atau <strong>Download Word</strong> untuk semua data.
                     </p>
                   )}
                 </div>
@@ -476,83 +723,114 @@ export default function Reports() {
           )}
 
           {/* ══════════════════════════════════════════════════════════
-              PRINTABLE TEMPLATE (Only visible when printing window.print)
+              PRINTABLE TEMPLATE (Hanya Tampil Saat window.print / Cetak)
               ══════════════════════════════════════════════════════════ */}
-          <div className="hidden print:block text-black bg-white p-8 font-sans">
-            {/* Kop Surat Resmi Sekolah */}
-            <div className="text-center border-b-2 border-black pb-4 mb-6">
-              <h3 className="text-sm uppercase font-bold tracking-wider m-0">
-                Pemerintah Kabupaten Banyuwangi · Dinas Pendidikan
-              </h3>
-              <h1 className="text-xl uppercase font-black tracking-wide my-1">
-                SMP NEGERI 2 GLAGAH
-              </h1>
-              <p className="text-xs text-gray-700 m-0">
-                Jl. Raya Glagah, Kecamatan Glagah, Kabupaten Banyuwangi, Jawa Timur
-              </p>
-              <p className="text-xs text-gray-700 m-0">
-                Laman Resmi: smpn2glagah.sch.id · Email: info@smpn2glagah.sch.id
-              </p>
+          <div className="hidden print:block text-black bg-white p-6 font-sans text-xs">
+            {/* Kop Surat Resmi Sekolah dengan Logo */}
+            <div className="flex items-center justify-between pb-2 mb-3 border-b-4 border-double border-black">
+              <img
+                src="/logo-smpn2glagah.png"
+                alt="Logo SMPN 2 Glagah"
+                className="w-20 h-20 object-contain flex-shrink-0"
+              />
+              <div className="flex-1 text-center px-4">
+                <h3 className="text-xs uppercase font-bold tracking-widest m-0 text-gray-800">
+                  Pemerintah Kabupaten Banyuwangi · Dinas Pendidikan
+                </h3>
+                <h1 className="text-xl uppercase font-black tracking-wide my-1 text-black">
+                  SMP NEGERI 2 GLAGAH
+                </h1>
+                <p className="text-[11px] text-gray-700 m-0">
+                  Jl. Raya Glagah, Kecamatan Glagah, Kabupaten Banyuwangi, Jawa Timur · Kode Pos 68432
+                </p>
+                <p className="text-[10px] text-gray-600 m-0">
+                  Laman Resmi: smpn2glagah.sch.id · Pos-el: info@smpn2glagah.sch.id · NPSN: 20525649
+                </p>
+              </div>
+              <div className="w-20 flex-shrink-0" />
             </div>
 
-            {/* Document Title */}
-            <div className="text-center mb-6">
-              <h2 className="text-base font-bold uppercase underline tracking-wider mb-1">
-                REKAPITULASI HASIL TES KEMAMPUAN BACA AL-QUR'AN
+            {/* Judul Dokumen */}
+            <div className="text-center mb-4">
+              <h2 className="text-sm font-bold uppercase underline tracking-wider mb-1">
+                LEMBAR REKAPITULASI RESMI HASIL ASESMEN BACA AL-QUR'AN (TILAWAH)
               </h2>
-              <p className="text-xs text-gray-700">
+              <p className="text-[11px] text-gray-700">
                 Tahun Ajaran {new Date().getFullYear()}/{new Date().getFullYear() + 1}
-                {filterKelas ? ` — Kelas: ${filterKelas}` : ' — Semua Kelas'}
+                {filterKelas ? ` — Kelas: ${filterKelas}` : ' — Semua Kelas'} · Tanggal: {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
             </div>
 
-            {/* Print Table */}
-            <table className="w-full text-xs border-collapse border border-black mb-8">
+            {/* Tabel Data Rekapitulasi */}
+            <table className="w-full text-[11px] border-collapse border border-black mb-3">
               <thead>
                 <tr className="bg-gray-100 font-bold text-center">
-                  <th className="border border-black p-2 w-8">No</th>
-                  <th className="border border-black p-2 w-28">NISN</th>
-                  <th className="border border-black p-2 text-left">Nama Peserta Didik</th>
-                  <th className="border border-black p-2 w-16">Kelas</th>
-                  <th className="border border-black p-2 w-24">Tanggal</th>
-                  <th className="border border-black p-2 w-16">Makhraj</th>
-                  <th className="border border-black p-2 w-16">Tajwid</th>
-                  <th className="border border-black p-2 w-16">Lancar</th>
-                  <th className="border border-black p-2 w-16 bg-gray-200">Total</th>
-                  <th className="border border-black p-2 w-28">Predikat Level</th>
+                  <th className="border border-black p-1.5 w-7">No</th>
+                  <th className="border border-black p-1.5 w-24">NISN</th>
+                  <th className="border border-black p-1.5 text-left">Nama Peserta Didik</th>
+                  <th className="border border-black p-1.5 w-14">Kelas</th>
+                  <th className="border border-black p-1.5 w-20">Tanggal</th>
+                  <th className="border border-black p-1.5 w-14">Makhraj (35%)</th>
+                  <th className="border border-black p-1.5 w-14">Tajwid (40%)</th>
+                  <th className="border border-black p-1.5 w-14">Lancar (25%)</th>
+                  <th className="border border-black p-1.5 w-14 bg-gray-200">Total</th>
+                  <th className="border border-black p-1.5 w-24">Predikat Level</th>
+                  <th className="border border-black p-1.5 w-16">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {data.map((t, i) => (
                   <tr key={t.id} className="text-center">
-                    <td className="border border-black p-1.5">{i + 1}</td>
-                    <td className="border border-black p-1.5 font-mono">{t.murid?.nisn || '-'}</td>
-                    <td className="border border-black p-1.5 text-left font-semibold">{t.murid?.nama || '-'}</td>
-                    <td className="border border-black p-1.5">{t.murid?.kelas || '-'}</td>
-                    <td className="border border-black p-1.5">{t.tanggal_tes || '-'}</td>
-                    <td className="border border-black p-1.5">{t.skor_makhraj}</td>
-                    <td className="border border-black p-1.5">{t.skor_tajwid}</td>
-                    <td className="border border-black p-1.5">{t.skor_kelancaran}</td>
-                    <td className="border border-black p-1.5 font-bold bg-gray-50">{t.skor_total}</td>
-                    <td className="border border-black p-1.5 font-semibold">{t.level}</td>
+                    <td className="border border-black p-1">{i + 1}</td>
+                    <td className="border border-black p-1 font-mono">{t.murid?.nisn || '-'}</td>
+                    <td className="border border-black p-1 text-left font-semibold">{t.murid?.nama || '-'}</td>
+                    <td className="border border-black p-1">{t.murid?.kelas || '-'}</td>
+                    <td className="border border-black p-1 whitespace-nowrap">{t.tanggal_tes || '-'}</td>
+                    <td className="border border-black p-1">{t.skor_makhraj}</td>
+                    <td className="border border-black p-1">{t.skor_tajwid}</td>
+                    <td className="border border-black p-1">{t.skor_kelancaran}</td>
+                    <td className="border border-black p-1 font-bold bg-gray-50">{t.skor_total}</td>
+                    <td className="border border-black p-1 font-semibold">{t.level}</td>
+                    <td className="border border-black p-1 font-bold" style={{ color: (Number(t.skor_total) || 0) >= 50 ? '#15803d' : '#b91c1c' }}>
+                      {(Number(t.skor_total) || 0) >= 50 ? 'Tuntas' : 'Remidi'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
 
-            {/* Signature Area */}
-            <div className="flex justify-between items-start text-xs pt-4">
-              <div className="text-center w-64">
-                <p className="m-0">Mengetahui,</p>
-                <p className="font-semibold m-0 mb-16">Kepala SMP Negeri 2 Glagah</p>
-                <p className="font-bold underline m-0">( .................................................... )</p>
-                <p className="text-[11px] text-gray-600 m-0">NIP. .........................................</p>
+            {/* Box Statistik Ringkasan */}
+            <div className="flex justify-between items-center text-[11px] border border-black p-2 bg-gray-50 mb-6">
+              <span>Total Peserta Didik: <strong>{data.length} anak</strong></span>
+              <span>Rata-rata Skor: <strong>{avgScore}</strong></span>
+              <span>Tuntas: <strong>{tuntasCount} siswa</strong></span>
+              <span>Wajib Remidi: <strong>{remidiCount} siswa</strong></span>
+            </div>
+
+            {/* 3 Kolom Tanda Tangan Resmi (Koordinator PAI, Urusan Kurikulum, Kepala Sekolah) */}
+            <div className="grid grid-cols-3 gap-6 text-center text-[11px] pt-2" style={{ pageBreakInside: 'avoid' }}>
+              {/* Kolom 1: Koordinator Guru PAI */}
+              <div>
+                <p className="m-0">Mengesahkan / Penguji,</p>
+                <p className="font-bold m-0 mb-16">Koordinator Guru PAI</p>
+                <p className="font-bold underline m-0">{data[0]?.guru_penguji || 'AJI BAGUS KHOIRI, S.Pd.'}</p>
+                <p className="text-[10px] text-gray-700 m-0">Guru Pendidikan Agama Islam</p>
               </div>
-              <div className="text-center w-64">
+
+              {/* Kolom 2: Urusan Kurikulum */}
+              <div>
+                <p className="m-0">Mengetahui,</p>
+                <p className="font-bold m-0 mb-16">Urusan Kurikulum</p>
+                <p className="font-bold underline m-0">( .................................................... )</p>
+                <p className="text-[10px] text-gray-700 m-0">NIP. .........................................</p>
+              </div>
+
+              {/* Kolom 3: Kepala SMP Negeri 2 Glagah */}
+              <div>
                 <p className="m-0">Banyuwangi, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-                <p className="font-semibold m-0 mb-16">Guru Penguji / PAI</p>
-                <p className="font-bold underline m-0">{data[0]?.guru_penguji || '( .................................................... )'}</p>
-                <p className="text-[11px] text-gray-600 m-0">Guru Pendidikan Agama Islam</p>
+                <p className="font-bold m-0 mb-16">Kepala SMP Negeri 2 Glagah</p>
+                <p className="font-bold underline m-0">SRIATUN, S.Pd.</p>
+                <p className="text-[10px] text-gray-700 m-0">NIP. 197006061999032006</p>
               </div>
             </div>
           </div>
@@ -562,7 +840,7 @@ export default function Reports() {
       {!fetched && !loading && (
         <div className="card p-16 text-center animate-in print:hidden">
           <BarChart3 className="w-14 h-14 mx-auto mb-4" style={{ color: '#1e293b' }} />
-          <p className="font-medium" style={{ color: '#475569' }}>
+          <p className="font-medium text-slate-400">
             Pilih kelas/tanggal dan klik <span style={{ color: '#d4af37' }}>Generate Laporan</span> untuk melihat data &amp; ekspor
           </p>
         </div>
