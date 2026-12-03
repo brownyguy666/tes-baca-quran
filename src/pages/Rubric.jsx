@@ -62,12 +62,12 @@ const LEVEL_TABLE = [
   { min: 61, max: 75,  label: 'Menengah', emoji: '📈',
     color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.35)',
     desc: 'Bacaan baik, masih ada beberapa kesalahan yang perlu diperbaiki' },
-  { min: 41, max: 60,  label: 'Dasar', emoji: '📚',
+  { min: 50, max: 60,  label: 'Dasar (Cukup)', emoji: '📚',
     color: '#3b82f6', bg: 'rgba(59,130,246,0.12)', border: 'rgba(59,130,246,0.35)',
-    desc: 'Bacaan cukup, perlu bimbingan intensif pada beberapa aspek' },
-  { min: 0,  max: 40,  label: 'Pemula', emoji: '🌱',
-    color: '#64748b', bg: 'rgba(100,116,139,0.12)', border: 'rgba(100,116,139,0.35)',
-    desc: 'Masih dalam tahap awal, memerlukan bimbingan penuh dari guru' },
+    desc: 'Batas minimal kelulusan tilawah; perlu bimbingan mandiri untuk peningkatan kelancaran' },
+  { min: 0,  max: 49,  label: 'Remidi (Wajib Mengulang)', emoji: '⚠️',
+    color: '#ef4444', bg: 'rgba(239,68,68,0.12)', border: 'rgba(239,68,68,0.35)',
+    desc: 'Belum mencapai batas tuntas (< 50); wajib mengikuti bimbingan intensif dan tes remedial' },
 ]
 
 export default function Rubric() {
@@ -213,7 +213,7 @@ export default function Rubric() {
                       border: `1px solid ${lv.border}`,
                     }}
                   >
-                    {lv.min === 0 ? '0' : lv.min}–{lv.max}
+                    {lv.min === 0 ? '< 50' : `${lv.min}–${lv.max}`}
                   </span>
                 </div>
                 <p className="text-sm" style={{ color: '#64748b' }}>{lv.desc}</p>

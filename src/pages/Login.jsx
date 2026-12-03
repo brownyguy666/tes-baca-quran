@@ -22,7 +22,7 @@ export default function Login() {
       return
     }
     setLoading(true)
-    const { error } = await signIn(email, password)
+    const { error, isDemo: loggedDemo } = await signIn(email, password)
     setLoading(false)
 
     if (error) {
@@ -31,6 +31,9 @@ export default function Login() {
       } else {
         toast.error(error.message || 'Gagal masuk, coba lagi')
       }
+    } else if (loggedDemo) {
+      toast.success('Masuk ke Mode Demo Pengawas Kemenag ✨')
+      navigate('/demo', { replace: true })
     } else {
       toast.success('Selamat datang! 👋')
       navigate(from, { replace: true })
@@ -70,10 +73,22 @@ export default function Login() {
             </div>
 
             <h1 className="text-2xl font-bold font-display text-islamic-50 mb-1">
-              Tes Baca Al-Quran
+              Asesmen Baca Al-Qur&apos;an
             </h1>
-            <p className="text-sm text-islamic-400">SMP Negeri 2 Glagah</p>
-            <p className="text-xs text-islamic-600 mt-1">Masuk untuk mengakses sistem penilaian</p>
+            <p className="text-sm font-medium text-amber-300/90">SMP Negeri 2 Glagah · Banyuwangi</p>
+            <p className="text-xs text-slate-400 mt-1">Masuk untuk mengakses sistem penilaian &amp; sertifikasi tilawah</p>
+
+            {/* Feature highlight pills */}
+            <div className="flex items-center justify-center gap-1.5 flex-wrap mt-3.5">
+              {['AI Penilai Gemini', '38 Indikator Tajwid', 'Sertifikat Resmi'].map((feat) => (
+                <span
+                  key={feat}
+                  className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-800/80 border border-amber-500/20 text-slate-300"
+                >
+                  {feat}
+                </span>
+              ))}
+            </div>
           </div>
 
           {/* Form */}
@@ -176,8 +191,8 @@ export default function Login() {
         </div>
 
         {/* Bottom ornament */}
-        <p className="text-center text-[10px] text-islamic-700 mt-4">
-          © 2024 SMP Negeri 2 Glagah · Sistem Penilaian Baca Al-Quran
+        <p className="text-center text-[11px] text-slate-500 mt-4">
+          © {new Date().getFullYear()} SMP Negeri 2 Glagah · Sistem Asesmen &amp; Sertifikasi Tilawah
         </p>
       </div>
     </div>

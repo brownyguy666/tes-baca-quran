@@ -470,7 +470,7 @@ export default function TestResult() {
               onClick={() => {
                 const text = `*LAPORAN HASIL TES BACA AL-QURAN*\n*SMP NEGERI 2 GLAGAH*\n\n` +
                   `👤 *Nama Siswa:* ${result.murid?.nama} (${result.murid?.kelas || '-'})\n` +
-                  `📖 *Materi Uji:* ${result.ayat_dibaca || `QS. Surat ke-${result.surat_nomor}`}\n` +
+                  `📖 *Materi Uji:* ${result.ayat_dibaca || 'Bacaan Al-Qur\'an'}\n` +
                   `📅 *Tanggal Tes:* ${result.tanggal_tes}\n` +
                   `━━━━━━━━━━━━━━━━━━━━\n` +
                   `🗣️ *Makhraj (35%):* ${result.skor_makhraj}/100\n` +

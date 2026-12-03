@@ -13,16 +13,20 @@ const PAGE_SIZE = 30
 
 function LevelBadge({ level }) {
   const styleMap = {
-    'Mumtaz (Tartil)': 'level-mumtaz',
-    'Mahir':           'level-mahir',
-    'Menengah':        'level-menengah',
-    'Dasar':           'level-dasar',
-    'Pemula':          'level-pemula',
+    'Mumtaz (Tartil)':          'level-mumtaz',
+    'Mahir':                    'level-mahir',
+    'Menengah':                 'level-menengah',
+    'Dasar':                    'level-dasar',
+    'Dasar (Cukup)':            'level-dasar',
+    'Pemula':                   'level-pemula',
+    'Remidi':                   'level-pemula',
+    'Remidi (Wajib Mengulang)': 'level-pemula',
   }
-  const l = LEVELS.find((x) => x.label === level)
+  const l = LEVELS.find((x) => x.label === level) ||
+    LEVELS.find((x) => level && x.label.toLowerCase().includes(level.toLowerCase()))
   return (
     <span className={`badge-level ${styleMap[level] || 'level-pemula'}`}>
-      {l?.emoji} {level || '—'}
+      {l?.emoji || '📚'} {level || '—'}
     </span>
   )
 }
@@ -31,68 +35,85 @@ export default function HistoryLog() {
   const [tests, setTests]     = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch]   = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [filterKelas, setFilterKelas] = useState('')
   const [filterDate, setFilterDate]   = useState('')
   const [classes, setClasses]         = useState([])
   const [page, setPage]               = useState(1)
   const [total, setTotal]             = useState(0)
 
+  // Debounce search input (350ms)
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 350)
+    return () => clearTimeout(t)
+  }, [search])
+
   // Fetch distinct classes for filter dropdown
   useEffect(() => {
     supabase.from('murid').select('kelas').order('kelas').then(({ data }) => {
       const unique = [...new Set((data || []).map((r) => r.kelas))].filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
       setClasses(unique)
     })
   }, [])
 
-  const fetchTests = async (pg = 1) => {
+  const fetchTests = async (pg = 1, term = '', kelas = '', date = '') => {
     setLoading(true)
     const from = (pg - 1) * PAGE_SIZE
     const to   = from + PAGE_SIZE - 1
 
+    const safeTerm = term.trim().replace(/[,()]/g, '')
+
+    // If searching, find matching murid IDs first so search works across ALL pages
+    let matchingMuridIds = []
+    if (safeTerm) {
+      const { data: matchedMurid } = await supabase
+        .from('murid')
+        .select('id')
+        .or(`nama.ilike.%${safeTerm}%,kelas.ilike.%${safeTerm}%,nisn.ilike.%${safeTerm}%`)
+      matchingMuridIds = (matchedMurid || []).map((m) => m.id)
+    }
+
+    const selectStr = kelas
+      ? '*, murid:murid_id!inner(nama, kelas, nisn)'
+      : '*, murid:murid_id(nama, kelas, nisn)'
+
     let query = supabase
       .from('hasil_tes')
-      .select('*, murid:murid_id(nama, kelas, nisn)', { count: 'exact' })
+      .select(selectStr, { count: 'exact' })
       .order('tanggal_tes', { ascending: false })
       .order('created_at', { ascending: false })
 
-    if (filterDate) query = query.eq('tanggal_tes', filterDate)
+    if (date)  query = query.eq('tanggal_tes', date)
+    if (kelas) query = query.eq('murid.kelas', kelas)
+
+    if (safeTerm) {
+      if (matchingMuridIds.length > 0) {
+        query = query.or(`guru_penguji.ilike.%${safeTerm}%,murid_id.in.(${matchingMuridIds.join(',')})`)
+      } else {
+        query = query.ilike('guru_penguji', `%${safeTerm}%`)
+      }
+    }
 
     const { data, error, count } = await query.range(from, to)
-    if (error) { toast.error('Gagal memuat data'); setLoading(false); return }
-
-    // Client-side filter for search + kelas
-    let rows = data || []
-    if (search.trim()) {
-      const s = search.trim().toLowerCase()
-      rows = rows.filter(
-        (t) =>
-          t.murid?.nama?.toLowerCase().includes(s) ||
-          t.guru_penguji?.toLowerCase().includes(s) ||
-          t.murid?.kelas?.toLowerCase().includes(s)
-      )
-    }
-    if (filterKelas) {
-      rows = rows.filter((t) => t.murid?.kelas === filterKelas)
+    if (error) {
+      console.error(error)
+      toast.error('Gagal memuat data')
+      setLoading(false)
+      return
     }
 
-    setTests(rows)
+    setTests(data || [])
     setTotal(count || 0)
     setLoading(false)
   }
 
-  useEffect(() => { setPage(1) }, [search, filterKelas, filterDate])
-  useEffect(() => { fetchTests(page) }, [page, filterDate])
+  useEffect(() => { setPage(1) }, [debouncedSearch, filterKelas, filterDate])
+  useEffect(() => {
+    fetchTests(page, debouncedSearch, filterKelas, filterDate)
+  }, [page, debouncedSearch, filterKelas, filterDate])
 
-  const filtered = tests.filter((t) => {
-    const s = search.trim().toLowerCase()
-    const matchSearch = !s ||
-      t.murid?.nama?.toLowerCase().includes(s) ||
-      t.guru_penguji?.toLowerCase().includes(s) ||
-      t.murid?.kelas?.toLowerCase().includes(s)
-    const matchKelas  = !filterKelas || t.murid?.kelas === filterKelas
-    return matchSearch && matchKelas
-  })
+  const filtered = tests
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 

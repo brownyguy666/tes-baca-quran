@@ -1,8 +1,9 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { CRITERIA, getSummary, buildTestRecord, LEVELS } from '../utils/scoring'
+import { fetchAllRows, getLocalTodayDate } from '../utils/supabaseHelpers'
 import { SURAHS } from '../utils/surahs'
 import QuranViewer from '../components/QuranViewer'
 import {
@@ -102,7 +103,8 @@ function ScoreInput({ criterion, value, onChange }) {
 
   const currentGuidance = criterion.guidance.find((g) => {
     const [min, max] = g.range.split('–').map(Number)
-    return numVal >= min && numVal <= max
+    const rounded = Math.round(numVal)
+    return rounded >= min && rounded <= max
   })
 
   return (
@@ -375,7 +377,8 @@ export default function NewTest() {
   const [loading, setLoading]       = useState(false)
   const [saving, setSaving]         = useState(false)
 
-  const today = new Date().toISOString().split('T')[0]
+  const today = getLocalTodayDate()
+  const liveChannelRef = useRef(null)
   const [scores, setScores] = useState({
     skor_makhraj: '0', skor_tajwid: '0', skor_kelancaran: '0',
   })
@@ -401,11 +404,21 @@ export default function NewTest() {
 
   const selectedStudent = students.find((s) => s.id === selectedId)
 
+  // Subscribe once to Supabase Realtime broadcast channel & clean up on unmount
+  useEffect(() => {
+    const channel = supabase.channel('mushaf_live_sync')
+    channel.subscribe()
+    liveChannelRef.current = channel
+    return () => {
+      liveChannelRef.current = null
+      supabase.removeChannel(channel)
+    }
+  }, [])
+
   // Broadcast to Live Screen whenever selection changes
   useEffect(() => {
-    if (!selectedSurah) return
-    const channel = supabase.channel('mushaf_live_sync')
-    channel.send({
+    if (!selectedSurah || !liveChannelRef.current) return
+    liveChannelRef.current.send({
       type: 'broadcast',
       event: 'mushaf_update',
       payload: {
@@ -419,7 +432,7 @@ export default function NewTest() {
         guruName: profile?.name || '',
       },
     })
-  }, [surahNo, ayatDari, ayatSampai, selectedStudent, profile])
+  }, [surahNo, ayatDari, ayatSampai, selectedStudent, profile, selectedSurah])
 
   // Sync computed ayat_dibaca whenever surah/range changes
   useEffect(() => {
@@ -511,7 +524,12 @@ export default function NewTest() {
 
   const fetchStudents = async () => {
     setLoading(true)
-    const { data } = await supabase.from('murid').select('*').order('nama')
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase.from('murid').select('*').order('nama').range(from, to)
+    )
+    if (error) {
+      toast.error('Gagal memuat daftar murid')
+    }
     const rows = data || []
     setStudents(rows)
     // Derive distinct sorted classes

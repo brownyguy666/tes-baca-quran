@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { LEVELS } from '../utils/scoring'
+import { fetchAllRows } from '../utils/supabaseHelpers'
 import {
   Users, ClipboardList, TrendingUp, Plus, Search,
   ChevronRight, ChevronLeft, Calendar, BookOpen, Loader2,
@@ -324,7 +325,7 @@ export default function Dashboard() {
     // Level distribution: last test per student
     const [{ count: totalMurid }, { data: distData }] = await Promise.all([
       supabase.from('murid').select('*', { count: 'exact', head: true }),
-      supabase.from('last_test_per_murid').select('level'),
+      fetchAllRows((from, to) => supabase.from('last_test_per_murid').select('level').range(from, to)),
     ])
 
     const counts = {
@@ -358,11 +359,15 @@ export default function Dashboard() {
     setLoading(true)
     try {
       const [{ data: muridData, error: mErr }, { data: lastTestData, error: tErr }] = await Promise.all([
-        supabase.from('murid').select('*').order('nama', { ascending: true }),
-        supabase.from('last_test_per_murid').select('*'),
+        fetchAllRows((from, to) => supabase.from('murid').select('*').order('nama', { ascending: true }).range(from, to)),
+        fetchAllRows((from, to) => supabase.from('last_test_per_murid').select('*').range(from, to)),
       ])
 
       if (mErr) throw mErr
+      if (tErr) {
+        console.error('last_test_per_murid error:', tErr)
+        toast.error('Gagal memuat riwayat tes terakhir murid')
+      }
       setAllStudents(muridData || [])
 
       const map = {}
@@ -483,8 +488,22 @@ export default function Dashboard() {
     setPage(1)
   }
 
-  // Total for donut
+  // Total for donut & progress coverage
   const chartTotal = levelDist.reduce((s, d) => s + d.count, 0)
+  const belumCount = levelDist.find((d) => d.key === 'belum')?.count || 0
+  const testedTotal = Math.max(0, chartTotal - belumCount)
+  const coveragePct = chartTotal > 0 ? Math.round((testedTotal / chartTotal) * 100) : 0
+  const passedTotal = levelDist
+    .filter((d) => d.key !== 'belum' && d.key !== 'remidi')
+    .reduce((s, d) => s + d.count, 0)
+  const passRatePct = testedTotal > 0 ? Math.round((passedTotal / testedTotal) * 100) : 0
+  const activeFilterCount = [
+    Boolean(search.trim()),
+    Boolean(filterKelas),
+    filterStatus !== 'all',
+    filterLevel !== 'all',
+    sortBy !== 'nama_asc',
+  ].filter(Boolean).length
 
   return (
     <div className="max-w-7xl w-full mx-auto space-y-5 md:space-y-8 min-w-0">
@@ -502,7 +521,16 @@ export default function Dashboard() {
           </p>
         </div>
         {/* Desktop action buttons */}
-        <div className="hidden sm:flex gap-3">
+        <div className="hidden sm:flex gap-2.5">
+          <button
+            type="button"
+            onClick={() => { fetchStats(); loadAllData(); toast.success('Data dashboard diperbarui') }}
+            className="btn-secondary px-3 py-2 flex items-center gap-1.5 text-xs"
+            title="Muat ulang data terbaru"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Segarkan</span>
+          </button>
           <Link to="/students" id="manage-students-btn"
                 className="btn-secondary flex items-center gap-2">
             <Users className="w-4 h-4" /> Kelola Murid
@@ -515,11 +543,43 @@ export default function Dashboard() {
       </div>
 
       {/* ── KPI Cards ── */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <KpiCard icon={Users}         label="Total Murid"    value={stats.total}          sub="Murid terdaftar"     variant="indigo" />
         <KpiCard icon={ClipboardList} label="Tes Hari Ini"  value={stats.tesHariIni}     sub="Penilaian dilakukan" variant="blue" />
         <KpiCard icon={TrendingUp}    label="Rata-rata"      value={stats.rataRata ?? '—'} sub="Dari semua tes"     variant="gold" />
+        <KpiCard
+          icon={Award}
+          label="Ketuntasan"
+          value={testedTotal > 0 ? `${passRatePct}%` : '—'}
+          sub={`${testedTotal}/${chartTotal || stats.total} sudah dites (${coveragePct}%)`}
+          variant="indigo"
+        />
       </div>
+
+      {/* ── Progress Coverage Bar ── */}
+      {chartTotal > 0 && (
+        <div className="card px-4 py-3.5 sm:px-5 animate-in">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+            <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              Progres Pelaksanaan Asesmen Sekolah
+            </span>
+            <span className="font-mono text-slate-400">
+              <strong className="text-emerald-300">{testedTotal}</strong> selesai ·{' '}
+              <strong className="text-slate-200">{belumCount}</strong> belum tes ({coveragePct}%)
+            </span>
+          </div>
+          <div className="h-2.5 rounded-full overflow-hidden bg-slate-800/90 border border-white/5">
+            <div
+              className="h-full rounded-full score-bar-fill"
+              style={{
+                width: `${coveragePct}%`,
+                background: 'linear-gradient(90deg, #6366f1 0%, #10b981 60%, #d4af37 100%)',
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* ── Level Distribution Section ── */}
       {chartTotal > 0 && (
@@ -623,6 +683,11 @@ export default function Dashboard() {
             <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
               <Filter className="w-3.5 h-3.5 text-amber-400" />
               Filter &amp; Pengurutan Murid
+              {activeFilterCount > 0 && (
+                <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  {activeFilterCount} aktif
+                </span>
+              )}
             </span>
 
             {isFiltered && (
@@ -666,7 +731,11 @@ export default function Dashboard() {
                 id="filter-status-select"
                 className="input-field py-2 text-xs w-full font-medium"
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value
+                  setFilterStatus(next)
+                  if (next === 'belum') setFilterLevel('all')
+                }}
               >
                 <option value="all">Semua Status</option>
                 <option value="sudah">✅ Sudah Tes</option>
@@ -755,9 +824,23 @@ export default function Dashboard() {
 
         {/* ── Students Grid ── */}
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
-            <p className="text-sm text-slate-400">Memuat data murid…</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div key={idx} className="card p-5 space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl skeleton flex-shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 w-3/4 skeleton" />
+                    <div className="h-3 w-1/2 skeleton" />
+                  </div>
+                </div>
+                <div className="h-16 w-full skeleton" />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="h-8 skeleton" />
+                  <div className="h-8 skeleton" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : paginatedStudents.length === 0 ? (
           <div className="card p-12 text-center space-y-3">

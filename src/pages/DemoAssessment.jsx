@@ -55,9 +55,9 @@ export default function DemoAssessment() {
 
   const scores = evalResult
     ? {
-        skor_makhraj: evalResult.makhraj,
-        skor_tajwid: evalResult.tajwid,
-        skor_kelancaran: evalResult.kelancaran,
+        makhraj: evalResult.makhraj,
+        tajwid: evalResult.tajwid,
+        kelancaran: evalResult.kelancaran,
       }
     : null
 
@@ -77,22 +77,24 @@ export default function DemoAssessment() {
     }
   }
 
+  const localToday = (() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })()
+
   const demoTestRecord = summary
     ? {
         id: 'DEMO-PREVIEW',
         murid_id: 'demo-student',
-        surat_nomor: surahNo,
-        surat_nama: selectedSurah.latin,
-        ayat_dari: ayatDari,
-        ayat_sampai: ayatSampai,
-        ayat_dibaca: `QS. ${selectedSurah.latin}: ${ayatDari}-${ayatSampai}`,
+        ayat_dibaca: `${selectedSurah.latin} (ayat ${ayatDari}–${ayatSampai})`,
         skor_makhraj: evalResult.makhraj,
         skor_tajwid: evalResult.tajwid,
         skor_kelancaran: evalResult.kelancaran,
-        skor_total: summary.total,
-        level: summary.level,
+        skor_total: summary.totalScore,
+        level: summary.level.label,
+        guru_penguji: 'Pengawas Kemenag / Tamu',
         catatan: evalResult.catatan || 'Evaluasi otomatis berbasis AI Gemini.',
-        tanggal_tes: new Date().toISOString().split('T')[0],
+        tanggal_tes: localToday,
         murid: {
           id: 'demo-student',
           nama: studentName,
@@ -309,12 +311,12 @@ export default function DemoAssessment() {
                   color: '#fff',
                 }}
               >
-                {summary.levelEmoji}
+                {summary.level.emoji}
               </div>
               <div>
                 <p className="text-xs uppercase font-bold tracking-wider text-indigo-300">Hasil Penilaian Tilawah</p>
                 <h3 className="text-xl sm:text-2xl font-black text-slate-100">
-                  {summary.level} <span className="text-amber-400 font-mono">({summary.total}/100)</span>
+                  {summary.level.label} <span className="text-amber-400 font-mono">({summary.totalScore}/100)</span>
                 </h3>
               </div>
             </div>
@@ -330,7 +332,7 @@ export default function DemoAssessment() {
                     `🗣️ *Makhraj (35%):* ${evalResult.makhraj}/100\n` +
                     `⚖️ *Tajwid (40%):* ${evalResult.tajwid}/100\n` +
                     `🌊 *Kelancaran (25%):* ${evalResult.kelancaran}/100\n` +
-                    `🏆 *Total Skor:* ${summary.total}/100 (${summary.level})\n` +
+                    `🏆 *Total Skor:* ${summary.totalScore}/100 (${summary.level.label})\n` +
                     `━━━━━━━━━━━━━━━━━━━━\n` +
                     `📝 *Catatan AI:* ${evalResult.catatan || '-'}\n\n` +
                     `_Sistem Penilaian Tilawah SMPN 2 Glagah_`

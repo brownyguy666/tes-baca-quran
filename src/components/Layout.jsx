@@ -63,14 +63,30 @@ const DEMO_BOTTOM_NAV_ITEMS = [
   { to: '/rubric', icon: BookOpen, label: 'Rubrik' },
 ]
 
+const ROUTE_TITLES = {
+  '/dashboard': 'Dashboard',
+  '/test/new':  'Tes Baru',
+  '/students':  'Data Murid',
+  '/history':   'Riwayat & Log Tes',
+  '/reports':   'Rekap & Laporan',
+  '/rubric':    'Panduan & Rubrik',
+  '/settings':  'Pengaturan Sistem',
+  '/demo':      'Studio AI Penilai (Demo)',
+}
+
 // ── Topbar ────────────────────────────────────────────────────
 function Topbar({ onMenuClick }) {
   const { profile, isDemo, signOut } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const hour = new Date().getHours()
   const greeting =
-    hour < 11 ? 'Selamat Pagi' : hour < 15 ? 'Selamat Siang' : 'Selamat Sore'
+    hour < 11 ? 'Selamat Pagi' : hour < 15 ? 'Selamat Siang' : hour < 18 ? 'Selamat Sore' : 'Selamat Malam'
   const initial = (profile?.name || profile?.email || 'G').charAt(0).toUpperCase()
+  const currentTitle =
+    ROUTE_TITLES[location.pathname] ||
+    (location.pathname.startsWith('/test/result/') ? 'Hasil Tes & Sertifikat' :
+     location.pathname.includes('/history') ? 'Riwayat Tes Murid' : 'Sistem Penilaian Tilawah')
 
   return (
     <header
@@ -93,7 +109,7 @@ function Topbar({ onMenuClick }) {
         <Menu className="w-5 h-5" />
       </button>
 
-      {/* School branding — desktop */}
+      {/* School branding + Active Page Breadcrumb — desktop */}
       <div className="hidden md:flex items-center gap-3">
         <img
           src="/logo-smpn2glagah.png"
@@ -101,16 +117,22 @@ function Topbar({ onMenuClick }) {
           className="w-9 h-9 object-contain flex-shrink-0"
           style={{ filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.4))' }}
         />
-        <div>
-          <p
-            className="text-xs font-black uppercase tracking-widest leading-none"
-            style={{ color: '#d4af37', letterSpacing: '0.1em' }}
-          >
-            SMP Negeri 2 Glagah
-          </p>
-          <p className="text-[10px] mt-0.5" style={{ color: '#475569' }}>
-            Sistem Penilaian Baca Al-Quran
-          </p>
+        <div className="flex items-center gap-2.5">
+          <div>
+            <p
+              className="text-xs font-black uppercase tracking-widest leading-none"
+              style={{ color: '#d4af37', letterSpacing: '0.1em' }}
+            >
+              SMP Negeri 2 Glagah
+            </p>
+            <p className="text-[11px] mt-0.5 text-slate-400">
+              Sistem Penilaian Baca Al-Qur&apos;an
+            </p>
+          </div>
+          <span className="text-slate-700">/</span>
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-800/80 border border-white/10 text-slate-200">
+            {currentTitle}
+          </span>
         </div>
       </div>
 

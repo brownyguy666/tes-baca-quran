@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext(null)
@@ -15,69 +15,84 @@ const DEMO_SESSION = {
   },
 }
 
+function checkIsDemo(sess) {
+  return Boolean(
+    sess?.user &&
+    (sess.user.user_metadata?.role === 'demo' || sess.user.id === 'demo-user-kemenag')
+  )
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined) // undefined = loading
-  const [profile, setProfile] = useState(null)
+  const [profileOverride, setProfileOverride] = useState(null)
 
   useEffect(() => {
-    // Check if demo mode was previously active
-    if (localStorage.getItem('is_demo_mode') === 'true') {
+    const inDemoMode = localStorage.getItem('is_demo_mode') === 'true'
+    if (inDemoMode) {
       setSession(DEMO_SESSION)
-      return
+    } else {
+      // Get initial session
+      supabase.auth.getSession().then(({ data: { session: initSession } }) => {
+        setSession(initSession)
+      })
     }
 
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-    })
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    // Always listen for auth changes so signing out of demo mode and
+    // logging into a real account updates session without requiring refresh.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (localStorage.getItem('is_demo_mode') === 'true') {
         setSession(DEMO_SESSION)
       } else {
-        setSession(session)
+        setSession(nextSession)
       }
     })
 
     return () => subscription.unsubscribe()
   }, [])
 
-  // Derive display name + NIP from session user_metadata
-  useEffect(() => {
-    if (session?.user) {
-      const meta = session.user.user_metadata
-      setProfile({
-        id:     session.user.id,
-        email:  session.user.email,
-        name:   meta?.full_name || meta?.name || session.user.email?.split('@')[0] || 'Guru',
-        nip:    meta?.nip || '',
-        isDemo: meta?.role === 'demo' || session.user.id === 'demo-user-kemenag',
-      })
-    } else {
-      setProfile(null)
+  // Derive isDemo and profile synchronously from session (no race condition)
+  const isDemo = useMemo(() => checkIsDemo(session), [session])
+
+  const profile = useMemo(() => {
+    if (!session?.user) return null
+    const meta = session.user.user_metadata
+    const base = {
+      id:     session.user.id,
+      email:  session.user.email,
+      name:   meta?.full_name || meta?.name || session.user.email?.split('@')[0] || 'Guru',
+      nip:    meta?.nip || '',
+      isDemo,
     }
-  }, [session])
+    if (profileOverride && profileOverride.id === session.user.id) {
+      return { ...base, ...profileOverride }
+    }
+    return base
+  }, [session, isDemo, profileOverride])
 
   const signIn = async (email, password) => {
     // Demo credentials shortcut
     if (email.toLowerCase().startsWith('demo') && password === 'demo') {
       return loginAsDemo()
     }
+    localStorage.removeItem('is_demo_mode')
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    if (!error && data?.session) {
+      setSession(data.session)
+    }
     return { data, error }
   }
 
   const loginAsDemo = () => {
     localStorage.setItem('is_demo_mode', 'true')
+    setProfileOverride(null)
     setSession(DEMO_SESSION)
-    return { data: DEMO_SESSION, error: null }
+    return { data: DEMO_SESSION, error: null, isDemo: true }
   }
 
   const signOut = async () => {
     localStorage.removeItem('is_demo_mode')
     setSession(null)
-    setProfile(null)
+    setProfileOverride(null)
     try {
       await supabase.auth.signOut()
     } catch {
@@ -89,8 +104,8 @@ export function AuthProvider({ children }) {
    * Update the logged-in user's display name and NIP.
    */
   const updateProfile = async ({ name, nip }) => {
-    if (profile?.isDemo) {
-      setProfile((prev) => ({ ...prev, name, nip: nip ?? '' }))
+    if (isDemo) {
+      setProfileOverride({ id: session?.user?.id, name, nip: nip ?? '' })
       return { data: { name, nip } }
     }
     const { data, error } = await supabase.auth.updateUser({
@@ -100,7 +115,7 @@ export function AuthProvider({ children }) {
       },
     })
     if (error) return { error }
-    setProfile((prev) => ({ ...prev, name, nip: nip ?? '' }))
+    setProfileOverride({ id: session?.user?.id, name, nip: nip ?? '' })
     return { data }
   }
 
@@ -112,7 +127,7 @@ export function AuthProvider({ children }) {
         session,
         profile,
         isLoading,
-        isDemo: profile?.isDemo || false,
+        isDemo,
         signIn,
         loginAsDemo,
         signOut,

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { evaluateRecitationWithGemini } from '../utils/geminiAudioEvaluator'
+import { calculateTotalScore } from '../utils/scoring'
 import AudioWaveVisualizer from './AudioWaveVisualizer'
 
 export default function AudioAssessmentRecorder({
@@ -43,15 +44,27 @@ export default function AudioAssessmentRecorder({
   const timerIntervalRef = useRef(null)
   const audioElementRef = useRef(null)
   const qariAudioRef = useRef(null)
+  const isMountedRef = useRef(true)
+  const hasValidSurah = Boolean(surahNo && Number(surahNo) >= 1 && Number(surahNo) <= 114)
 
   // Clean up on unmount
   useEffect(() => {
+    isMountedRef.current = true
     return () => {
+      isMountedRef.current = false
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current)
-      if (audioUrl) URL.revokeObjectURL(audioUrl)
+      if (audioElementRef.current) audioElementRef.current.pause()
+      if (qariAudioRef.current) qariAudioRef.current.pause()
       if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
         mediaRecorderRef.current.stop()
       }
+    }
+  }, [])
+
+  // Revoke previous object URL when audioUrl changes or unmounts
+  useEffect(() => {
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl)
     }
   }, [audioUrl])
 
@@ -97,6 +110,7 @@ export default function AudioAssessmentRecorder({
       recorder.onstop = () => {
         // Stop all audio tracks from stream to release mic icon
         stream.getTracks().forEach((track) => track.stop())
+        if (!isMountedRef.current) return
         setActiveStream(null)
 
         const blob = new Blob(audioChunksRef.current, {
@@ -165,6 +179,10 @@ export default function AudioAssessmentRecorder({
 
   // Call Gemini AI evaluation
   const handleRunAiEvaluation = async () => {
+    if (!hasValidSurah) {
+      toast.error('Pilih surat & ayat terlebih dahulu sebelum menganalisis bacaan.')
+      return
+    }
     if (!audioBlob) {
       toast.error('Tidak ada rekaman audio untuk dinilai.')
       return
@@ -314,13 +332,16 @@ export default function AudioAssessmentRecorder({
             <button
               type="button"
               onClick={handleStartRecording}
-              className="btn-gold flex items-center justify-center gap-2.5 py-3.5 px-6 text-sm font-bold w-full sm:w-auto shadow-xl active:scale-95"
+              disabled={!hasValidSurah}
+              className="btn-gold flex items-center justify-center gap-2.5 py-3.5 px-6 text-sm font-bold w-full sm:w-auto shadow-xl active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Mic className="w-5 h-5 text-amber-900 animate-pulse" />
               <span>Mulai Rekam Bacaan Murid</span>
             </button>
             <span className="text-xs text-slate-400 text-center sm:text-left">
-              🎙️ Tekan untuk mulai mendengarkan
+              {hasValidSurah
+                ? '🎙️ Tekan untuk mulai mendengarkan'
+                : '⚠️ Pilih surat & ayat terlebih dahulu di langkah sebelumnya'}
             </span>
           </div>
         )}
@@ -366,12 +387,18 @@ export default function AudioAssessmentRecorder({
                 onEnded={() => setIsPlaying(false)}
                 className="hidden"
               />
-              <audio
-                ref={qariAudioRef}
-                src={`https://equran.nos.wjv-1.neo.id/audio-partial/Misyari-Rasyid-Al-Afasy/${String(surahNo).padStart(3, '0')}${String(ayatDari).padStart(3, '0')}.mp3`}
-                onEnded={() => setIsQariPlaying(false)}
-                className="hidden"
-              />
+              {hasValidSurah && (
+                <audio
+                  ref={qariAudioRef}
+                  src={`https://equran.nos.wjv-1.neo.id/audio-partial/Misyari-Rasyid-Al-Afasy/${String(surahNo).padStart(3, '0')}${String(ayatDari || 1).padStart(3, '0')}.mp3`}
+                  onEnded={() => setIsQariPlaying(false)}
+                  onError={() => {
+                    setIsQariPlaying(false)
+                    toast.error('Audio Qari standar gagal dimuat')
+                  }}
+                  className="hidden"
+                />
+              )}
 
               {/* Play Student Audio */}
               <button
@@ -467,7 +494,11 @@ export default function AudioAssessmentRecorder({
                     <button
                       type="button"
                       onClick={() => {
-                        const total = Math.round(aiResult.skor_makhraj * 0.35 + aiResult.skor_tajwid * 0.40 + aiResult.skor_kelancaran * 0.25)
+                        const total = calculateTotalScore({
+                          makhraj: aiResult.skor_makhraj,
+                          tajwid: aiResult.skor_tajwid,
+                          kelancaran: aiResult.skor_kelancaran,
+                        })
                         const text = `*HASIL PENILAIAN BACA AL-QURAN*\n*SMP NEGERI 2 GLAGAH*\n\n` +
                           `📖 *Surat:* QS. ${surahName} (Ayat ${ayatDari}–${ayatSampai})\n` +
                           `━━━━━━━━━━━━━━━━━━━━\n` +

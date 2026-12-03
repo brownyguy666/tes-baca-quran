@@ -1,7 +1,17 @@
 import { useEffect, useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { LEVELS, getLevel } from '../utils/scoring'
+import { fetchAllRows, getLocalTodayDate } from '../utils/supabaseHelpers'
 import * as XLSX from 'xlsx'
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
 import {
   BarChart3, Filter, Download, FileSpreadsheet, FileText,
   Printer, ChevronDown, Loader2, TrendingUp,
@@ -226,7 +236,7 @@ function exportExcel(rows, kelas) {
     ]
 
     XLSX.utils.book_append_sheet(wb, ws, 'Rekap Resmi')
-    const fileName = `Lembar_Resmi_Nilai_AlQuran_SMPN2Glagah_${kelas ? `Kelas_${kelas}` : 'Semua_Kelas'}_${new Date().toISOString().split('T')[0]}.xlsx`
+    const fileName = `Lembar_Resmi_Nilai_AlQuran_SMPN2Glagah_${kelas ? `Kelas_${kelas}` : 'Semua_Kelas'}_${getLocalTodayDate()}.xlsx`
     XLSX.writeFile(wb, fileName)
     toast.success('File Excel (.xlsx) resmi berhasil diunduh! 📊')
   } catch (err) {
@@ -253,15 +263,15 @@ function exportWord(rows, kelas) {
       return `
       <tr>
         <td style="text-align: center;">${i + 1}</td>
-        <td style="text-align: center; font-family: monospace;">${t.murid?.nisn || '-'}</td>
-        <td style="font-weight: bold;">${t.murid?.nama || '-'}</td>
-        <td style="text-align: center;">${t.murid?.kelas || '-'}</td>
-        <td style="text-align: center;">${t.tanggal_tes || '-'}</td>
+        <td style="text-align: center; font-family: monospace;">${escapeHtml(t.murid?.nisn || '-')}</td>
+        <td style="font-weight: bold;">${escapeHtml(t.murid?.nama || '-')}</td>
+        <td style="text-align: center;">${escapeHtml(t.murid?.kelas || '-')}</td>
+        <td style="text-align: center;">${escapeHtml(t.tanggal_tes || '-')}</td>
         <td style="text-align: center;">${t.skor_makhraj ?? '-'}</td>
         <td style="text-align: center;">${t.skor_tajwid ?? '-'}</td>
         <td style="text-align: center;">${t.skor_kelancaran ?? '-'}</td>
         <td style="text-align: center; font-weight: bold; background-color: #f1f5f9;">${t.skor_total ?? '-'}</td>
-        <td style="text-align: center;">${effLevel}</td>
+        <td style="text-align: center;">${escapeHtml(effLevel)}</td>
         <td style="text-align: center; font-weight: bold; color: ${(Number(t.skor_total) || 0) >= 50 ? '#166534' : '#991b1b'};">
           ${(Number(t.skor_total) || 0) >= 50 ? 'TUNTAS' : 'REMIDI'}
         </td>
@@ -363,7 +373,7 @@ function exportWord(rows, kelas) {
               <td style="border: none; width: 33%; text-align: center; vertical-align: top;">
                 <p style="margin: 0;">Mengesahkan / Penguji,</p>
                 <p style="margin: 1px 0 60px; font-weight: bold;">Koordinator Guru PAI</p>
-                <p style="margin: 0; font-weight: bold; text-decoration: underline;">${guruPenguji}</p>
+                <p style="margin: 0; font-weight: bold; text-decoration: underline;">${escapeHtml(guruPenguji)}</p>
                 <p style="margin: 1px 0; font-size: 9pt;">Guru Pendidikan Agama Islam</p>
               </td>
 
@@ -391,7 +401,7 @@ function exportWord(rows, kelas) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `Lembar_Resmi_Nilai_AlQuran_SMPN2Glagah_${kelas ? `Kelas_${kelas}` : 'Semua_Kelas'}_${new Date().toISOString().split('T')[0]}.doc`
+    link.download = `Lembar_Resmi_Nilai_AlQuran_SMPN2Glagah_${kelas ? `Kelas_${kelas}` : 'Semua_Kelas'}_${getLocalTodayDate()}.doc`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -423,21 +433,26 @@ export default function Reports() {
 
   const fetchReport = async () => {
     setLoading(true)
-    let query = supabase
-      .from('hasil_tes')
-      .select('*, murid:murid_id(nama, kelas, nisn)')
-      .order('tanggal_tes', { ascending: false })
+    const selectStr = filterKelas
+      ? '*, murid:murid_id!inner(nama, kelas, nisn)'
+      : '*, murid:murid_id(nama, kelas, nisn)'
 
-    if (dateFrom) query = query.gte('tanggal_tes', dateFrom)
-    if (dateTo)   query = query.lte('tanggal_tes', dateTo)
+    const { data: rows, error } = await fetchAllRows((from, to) => {
+      let query = supabase
+        .from('hasil_tes')
+        .select(selectStr)
+        .order('tanggal_tes', { ascending: false })
+        .range(from, to)
 
-    const { data: rows, error } = await query
+      if (dateFrom)    query = query.gte('tanggal_tes', dateFrom)
+      if (dateTo)      query = query.lte('tanggal_tes', dateTo)
+      if (filterKelas) query = query.eq('murid.kelas', filterKelas)
+      return query
+    })
+
     if (error) { toast.error('Gagal memuat data'); setLoading(false); return }
 
-    let filtered = rows || []
-    if (filterKelas) filtered = filtered.filter((t) => t.murid?.kelas === filterKelas)
-
-    setData(filtered)
+    setData(rows || [])
     setFetched(true)
     setLoading(false)
   }
@@ -687,6 +702,11 @@ export default function Reports() {
                     </div>
                   </div>
                 ))}
+                {data.length > 30 && (
+                  <p className="text-xs text-center py-2 text-slate-400">
+                    Menampilkan 30 dari {data.length} baris di tampilan mobile. Gunakan <strong>Download Excel</strong> atau <strong>Word</strong> untuk seluruh data.
+                  </p>
+                )}
               </div>
 
               {/* ── Desktop Table ── */}
@@ -751,7 +771,7 @@ export default function Reports() {
                   </table>
                   {data.length > 50 && (
                     <p className="text-xs text-center py-3 text-slate-500">
-                      Menampilkan 50 dari {data.length} baris. Klik <strong>Download Excel</strong> atau <strong>Download Word</strong> untuk semua data.
+                      Menampilkan seluruh {data.length} baris data. Klik <strong>Download Excel</strong> atau <strong>Download Word</strong> untuk mengunduh laporan resmi.
                     </p>
                   )}
                 </div>

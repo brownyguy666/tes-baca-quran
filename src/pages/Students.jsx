@@ -158,7 +158,7 @@ export default function Students() {
 
     let query = supabase.from('murid').select('*', { count: 'exact' }).order('nama')
 
-    const t = term.trim()
+    const t = term.trim().replace(/[,()]/g, '')
     if (t) {
       query = query.or(`nama.ilike.%${t}%,kelas.ilike.%${t}%,nisn.ilike.%${t}%`)
     }
@@ -181,13 +181,18 @@ export default function Students() {
   const handleAdd = async (e) => {
     e.preventDefault()
     setFormLoading(true)
-    const { error } = await supabase.from('murid').insert([{ ...form }])
+    const payload = {
+      nama: form.nama.trim(),
+      kelas: form.kelas.trim(),
+      nisn: form.nisn.trim() || null,
+    }
+    const { error } = await supabase.from('murid').insert([payload])
     setFormLoading(false)
     if (error) {
       if (error.code === '23505') toast.error('NISN sudah digunakan')
       else toast.error('Gagal menambah murid')
     } else {
-      toast.success(`Murid "${form.nama}" berhasil ditambahkan`)
+      toast.success(`Murid "${payload.nama}" berhasil ditambahkan`)
       closeAll()
       // Murid baru bisa jatuh di halaman berapa saja secara alfabetis,
       // jadi paling aman balik ke halaman 1 dan bersihkan pencarian.
@@ -200,7 +205,12 @@ export default function Students() {
   const handleEdit = async (e) => {
     e.preventDefault()
     setFormLoading(true)
-    const { error } = await supabase.from('murid').update({ ...form }).eq('id', editTarget.id)
+    const payload = {
+      nama: form.nama.trim(),
+      kelas: form.kelas.trim(),
+      nisn: form.nisn.trim() || null,
+    }
+    const { error } = await supabase.from('murid').update(payload).eq('id', editTarget.id)
     setFormLoading(false)
     if (error) {
       if (error.code === '23505') toast.error('NISN sudah digunakan')

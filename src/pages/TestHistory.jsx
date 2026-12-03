@@ -12,16 +12,20 @@ import toast from 'react-hot-toast'
 
 function LevelBadge({ level }) {
   const styleMap = {
-    'Mumtaz (Tartil)': 'level-mumtaz',
-    'Mahir':           'level-mahir',
-    'Menengah':        'level-menengah',
-    'Dasar':           'level-dasar',
-    'Pemula':          'level-pemula',
+    'Mumtaz (Tartil)':          'level-mumtaz',
+    'Mahir':                    'level-mahir',
+    'Menengah':                 'level-menengah',
+    'Dasar':                    'level-dasar',
+    'Dasar (Cukup)':            'level-dasar',
+    'Pemula':                   'level-pemula',
+    'Remidi':                   'level-pemula',
+    'Remidi (Wajib Mengulang)': 'level-pemula',
   }
-  const l = LEVELS.find((x) => x.label === level)
+  const l = LEVELS.find((x) => x.label === level) ||
+    LEVELS.find((x) => level && x.label.toLowerCase().includes(level.toLowerCase()))
   return (
     <span className={`badge-level ${styleMap[level] || 'level-pemula'}`}>
-      {l?.emoji} {level || '—'}
+      {l?.emoji || '📚'} {level || '—'}
     </span>
   )
 }
@@ -30,8 +34,7 @@ function HistoryItem({ tes, murid, onDownload, onDelete, isDownloading }) {
   return (
     <div
       id={`history-item-${tes.id}`}
-      className="card p-5 space-y-4 animate-in transition-all duration-200"
-      style={{ ':hover': { borderColor: 'rgba(212,175,55,0.25)' } }}
+      className="card p-5 space-y-4 animate-in transition-all duration-200 hover:border-amber-500/30"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-2">
@@ -174,10 +177,10 @@ export default function TestHistory() {
   }
 
   const avgScore = tests.length
-    ? (tests.reduce((s, t) => s + (t.skor_total || 0), 0) / tests.length).toFixed(1)
+    ? (tests.reduce((s, t) => s + (Number(t.skor_total) || 0), 0) / tests.length).toFixed(1)
     : '—'
   const bestTest = tests.reduce(
-    (best, t) => (!best || t.skor_total > best.skor_total) ? t : best, null
+    (best, t) => (!best || Number(t.skor_total) > Number(best.skor_total)) ? t : best, null
   )
 
   if (loading) {
@@ -249,7 +252,7 @@ export default function TestHistory() {
             {[
               { label: 'Total Tes', value: tests.length, color: '#818cf8' },
               { label: 'Rata-rata', value: avgScore, color: '#d4af37' },
-              { label: 'Skor Terbaik', value: bestTest?.skor_total || '—', color: '#34d399' },
+              { label: 'Skor Terbaik', value: bestTest?.skor_total ?? '—', color: '#34d399' },
             ].map(({ label, value, color }) => (
               <div key={label} className="text-center">
                 <p className="text-2xl font-black" style={{ color }}>{value}</p>

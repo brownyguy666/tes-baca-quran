@@ -82,19 +82,27 @@ body {
 
   /* ── Standard Card ─── */
   .card {
-    @apply backdrop-blur-sm rounded-2xl shadow-lg;
-    background: rgba(30,41,59,0.75);
-    border: 1px solid rgba(255,255,255,0.07);
+    @apply backdrop-blur-md rounded-2xl shadow-lg;
+    background: linear-gradient(180deg, rgba(24,33,50,0.86) 0%, rgba(15,23,42,0.82) 100%);
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 10px 28px -8px rgba(0,0,0,0.45);
   }
   .card-hover {
     @apply transition-all duration-300 cursor-pointer;
   }
   .card-hover:hover {
-    background: rgba(39,53,72,0.9);
-    border-color: rgba(212,175,55,0.22);
-    box-shadow: 0 0 0 1px rgba(212,175,55,0.12),
-                0 8px 24px rgba(0,0,0,0.45);
+    background: linear-gradient(180deg, rgba(34,47,70,0.94) 0%, rgba(22,32,52,0.92) 100%);
+    border-color: rgba(212,175,55,0.28);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08),
+                0 0 0 1px rgba(212,175,55,0.14),
+                0 14px 30px -6px rgba(0,0,0,0.55);
     transform: translateY(-2px);
+  }
+
+  /* ── Skeleton Shimmer ─── */
+  .skeleton {
+    @apply rounded-xl animate-pulse;
+    background: linear-gradient(90deg, rgba(30,41,59,0.55) 25%, rgba(51,65,85,0.55) 50%, rgba(30,41,59,0.55) 75%);
   }
 
   /* ── KPI Cards ─── */
@@ -232,25 +240,36 @@ body {
 
   /* ── Sidebar nav ─── */
   .sidebar-link {
-    @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+    @apply relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
            transition-all duration-200;
-    color: #64748b;
+    color: #94a3b8;
   }
   .sidebar-link:hover {
-    background: rgba(255,255,255,0.05);
-    color: #cbd5e1;
+    background: rgba(255,255,255,0.06);
+    color: #f1f5f9;
   }
   .sidebar-link.active {
-    background: linear-gradient(135deg, rgba(212,175,55,0.14), rgba(212,175,55,0.05));
-    border: 1px solid rgba(212,175,55,0.22);
+    background: linear-gradient(135deg, rgba(212,175,55,0.16), rgba(212,175,55,0.05));
+    border: 1px solid rgba(212,175,55,0.28);
     color: #fef3c7;
+    box-shadow: 0 4px 14px -4px rgba(212,175,55,0.18);
+  }
+  .sidebar-link.active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 22%;
+    bottom: 22%;
+    width: 3px;
+    border-radius: 0 4px 4px 0;
+    background: linear-gradient(180deg, #fbbf24, #d4af37);
   }
   .sidebar-link.active svg { color: #d4af37; }
 
   .nav-group-label {
-    @apply text-[10px] font-black uppercase px-3 mb-1;
-    color: #334155;
-    letter-spacing: 0.13em;
+    @apply text-[10px] font-extrabold uppercase px-3 mt-4 mb-1.5;
+    color: #64748b;
+    letter-spacing: 0.14em;
   }
 
   /* ── Bottom Nav (mobile) ─── */
@@ -319,14 +338,14 @@ body {
 }
 
 /* ── Level color utilities ────────────────────────────────── */
-.level-pemula   { background:rgba(71,85,105,0.4);  color:#94a3b8; border:1px solid rgba(71,85,105,0.55); }
-.level-dasar    { background:rgba(29,78,216,0.22); color:#93c5fd; border:1px solid rgba(59,130,246,0.38); }
+.level-pemula   { background:rgba(153,27,27,0.28); color:#fca5a5; border:1px solid rgba(239,68,68,0.42); }
+.level-dasar    { background:rgba(29,78,216,0.24); color:#93c5fd; border:1px solid rgba(59,130,246,0.42); }
 .level-menengah { background:rgba(120,53,15,0.35); color:#fcd34d; border:1px solid rgba(245,158,11,0.42); }
-.level-mahir    { background:rgba(6,78,59,0.32);   color:#6ee7b7; border:1px solid rgba(16,185,129,0.42); }
+.level-mahir    { background:rgba(6,78,59,0.36);   color:#6ee7b7; border:1px solid rgba(16,185,129,0.45); }
 .level-mumtaz   {
-  background: linear-gradient(135deg, rgba(146,64,14,0.4), rgba(120,53,15,0.4));
-  color: #fcd34d;
-  border: 1px solid rgba(212,175,55,0.48);
+  background: linear-gradient(135deg, rgba(146,64,14,0.45), rgba(120,53,15,0.42));
+  color: #fde68a;
+  border: 1px solid rgba(212,175,55,0.55);
 }
 
 /* ── Score bar animation ──────────────────────────────────── */

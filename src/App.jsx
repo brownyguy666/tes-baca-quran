@@ -32,14 +32,18 @@ function Protected({ children }) {
   )
 }
 
+function TeacherOnly({ children }) {
+  const { isDemo } = useAuth()
+  if (isDemo) return <Navigate to="/demo" replace />
+  return <Protected>{children}</Protected>
+}
+
 function RoleHomeRedirect() {
   const { isDemo } = useAuth()
   return <Navigate to={isDemo ? '/demo' : '/dashboard'} replace />
 }
 
 export default function App() {
-  const { isDemo } = useAuth()
-
   return (
     <Routes>
       {/* Public */}
@@ -48,24 +52,18 @@ export default function App() {
       {/* Demo Assessment studio for Kemenag / Guest evaluators */}
       <Route path="/demo" element={<Protected><DemoAssessment /></Protected>} />
 
-      {/* Protected — wrapped in Layout */}
-      <Route
-        path="/dashboard"
-        element={<Protected>{isDemo ? <DemoAssessment /> : <Dashboard />}</Protected>}
-      />
-      <Route
-        path="/test/new"
-        element={<Protected>{isDemo ? <DemoAssessment /> : <NewTest />}</Protected>}
-      />
-      <Route path="/students"              element={<Protected><Students /></Protected>} />
-      <Route path="/students/:id/history"  element={<Protected><TestHistory /></Protected>} />
-      <Route path="/test/result/:id"       element={<Protected><TestResult /></Protected>} />
+      {/* Teacher-only protected routes */}
+      <Route path="/dashboard"             element={<TeacherOnly><Dashboard /></TeacherOnly>} />
+      <Route path="/test/new"              element={<TeacherOnly><NewTest /></TeacherOnly>} />
+      <Route path="/students"              element={<TeacherOnly><Students /></TeacherOnly>} />
+      <Route path="/students/:id/history"  element={<TeacherOnly><TestHistory /></TeacherOnly>} />
+      <Route path="/test/result/:id"       element={<TeacherOnly><TestResult /></TeacherOnly>} />
+      <Route path="/history"               element={<TeacherOnly><HistoryLog /></TeacherOnly>} />
+      <Route path="/reports"               element={<TeacherOnly><Reports /></TeacherOnly>} />
+      <Route path="/settings"              element={<TeacherOnly><Settings /></TeacherOnly>} />
 
-      {/* New routes */}
-      <Route path="/history"               element={<Protected><HistoryLog /></Protected>} />
-      <Route path="/reports"               element={<Protected><Reports /></Protected>} />
+      {/* Accessible by both teachers and demo users */}
       <Route path="/rubric"                element={<Protected><Rubric /></Protected>} />
-      <Route path="/settings"              element={<Protected><Settings /></Protected>} />
 
       {/* Standalone Student Live Screen */}
       <Route path="/live"                  element={<LiveScreen />} />

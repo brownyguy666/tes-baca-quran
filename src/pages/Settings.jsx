@@ -45,7 +45,7 @@ function ComingSoonBadge() {
 function Avatar({ name, size = 14 }) {
   return (
     <div
-      className={`w-${size} h-${size} rounded-full flex items-center justify-center font-black flex-shrink-0`}
+      className="rounded-full flex items-center justify-center font-black flex-shrink-0"
       style={{
         background: 'linear-gradient(135deg,rgba(212,175,55,0.35),rgba(212,175,55,0.12))',
         border: '2px solid rgba(212,175,55,0.45)',
@@ -297,8 +297,13 @@ export default function Settings() {
     })
   }
 
+  const handleResetWeights = () => {
+    setWeights(CRITERIA.reduce((acc, c) => ({ ...acc, [c.key]: Math.round(c.weight * 100) }), {}))
+    toast.success('Bobot dikembalikan ke standar kurikulum (35% / 40% / 25%)')
+  }
+
   const handleSaveWeights = () => {
-    toast.success('Pengaturan bobot disimpan (simulasi) ✅')
+    toast('Bobot penilaian resmi dikunci mengikuti standar kurikulum SMPN 2 Glagah (35% / 40% / 25%).', { icon: 'ℹ️' })
   }
 
   return (
@@ -430,13 +435,22 @@ export default function Settings() {
             </span>
           </div>
         </div>
-        <button
-          onClick={handleSaveWeights}
-          className="btn-primary flex items-center gap-2"
-        >
-          <Save className="w-4 h-4" />
-          Simpan Bobot
-        </button>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            onClick={handleSaveWeights}
+            className="btn-primary flex items-center gap-2"
+          >
+            <Save className="w-4 h-4" />
+            Info Standar Kurikulum
+          </button>
+          <button
+            type="button"
+            onClick={handleResetWeights}
+            className="btn-secondary flex items-center gap-2"
+          >
+            Reset ke Standar
+          </button>
+        </div>
       </SettingSection>
 
       {/* ── Integrasi AI Gemini (Penilai Suara) ── */}

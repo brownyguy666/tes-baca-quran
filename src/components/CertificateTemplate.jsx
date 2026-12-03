@@ -154,16 +154,20 @@ export default function CertificateTemplate({ result, id = 'certificate-template
   const skorTajwid = Number(result.skor_tajwid) || 0
   const skorKelancaran = Number(result.skor_kelancaran) || 0
 
-  // Generate formal certificate number
+  // Generate formal certificate number (FNV-1a hash to avoid ASCII-sum collisions)
   const testDate = result.tanggal_tes ? new Date(result.tanggal_tes) : new Date()
   const yearStr = testDate.getFullYear()
   const romanMonth = getRomanMonth(testDate.getMonth())
   const rawId = result.id ? String(result.id) : ''
-  const numericSeed = rawId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)
-  const paddedNo = String((numericSeed % 900) + 100).padStart(3, '0')
+  let hash = 2166136261
+  for (let i = 0; i < rawId.length; i++) {
+    hash ^= rawId.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  const paddedNo = String(((hash >>> 0) % 900) + 100).padStart(3, '0')
   const certNumber = `Nomor: 421.3 / BQ-${paddedNo} / SMPN.2.GLG / ${romanMonth} / ${yearStr}`
   const formattedDate = formatDate(result.tanggal_tes)
-  const cleanAyat = (result.ayat_dibaca || '').replace(/^📖\s*/, '')
+  const cleanAyat = (result.ayat_dibaca || '').replace(/^📖\s*/, '').replace(/^QS\.\s*/i, '').trim()
 
   return (
     <div
